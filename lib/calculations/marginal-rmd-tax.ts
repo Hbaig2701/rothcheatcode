@@ -23,6 +23,7 @@ import { computeTaxableIncomeWithSS } from "./tax-helpers";
 import { getStandardDeduction } from "@/lib/data/standard-deductions";
 import { getTaxExemptIncomeForYear, getPreferentialIncomeForYear } from "./utils/income";
 import type { YearlyResult } from "./types";
+import { withResolvedStateTaxRate } from './utils/state-rate';
 
 interface ClientLike {
   filing_status: string;
@@ -43,9 +44,9 @@ export function computeMarginalRMDTax(
   client: ClientLike
 ): number {
   const stateTaxRateOverride =
-    client.state_tax_rate !== undefined && client.state_tax_rate !== null
-      ? client.state_tax_rate / 100
-      : undefined;
+    // Blank rate → the form's default, same as the engines (utils/state-rate.ts),
+    // so this display line matches the projection it explains.
+    (withResolvedStateTaxRate({ state: client.state ?? '', state_tax_rate: client.state_tax_rate ?? null }).state_tax_rate ?? 0) / 100;
 
   let total = 0;
   for (const year of years) {

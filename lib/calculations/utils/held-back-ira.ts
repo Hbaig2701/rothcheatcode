@@ -4,6 +4,7 @@ import { calculateRMD } from '@/lib/calculations/modules/rmd';
 import { calculateConversionFederalTax } from '@/lib/calculations/modules/federal-tax';
 import { getBirthYear, getBirthYearFromAge, getAgeAtYearOffset } from '@/lib/calculations/utils/age';
 import { mergeIncomeScheduleIntoClient } from '@/lib/calculations/utils/income';
+import { withResolvedStateTaxRate } from './state-rate';
 
 /**
  * Held-back Traditional IRA — income-only overlay.
@@ -167,7 +168,7 @@ export function applyHeldBackResidualToStrategy(client: Client, result: Simulati
   if (rmdByYear.size === 0) return;
 
   const growthRate = ((client.baseline_comparison_rate ?? client.rate_of_return ?? 0)) / 100;
-  const stateRate = (client.state_tax_rate ?? 0) / 100;
+  const stateRate = (withResolvedStateTaxRate({ state: client.state ?? '', state_tax_rate: client.state_tax_rate ?? null }).state_tax_rate ?? 0) / 100;
   const filingStatus = (client.filing_status ?? 'single') as FilingStatus;
   const baselineByYear = new Map(result.baseline.map((y) => [y.year, y]));
 
@@ -215,7 +216,7 @@ export function computeHeldBackRmdMarginalTax(client: Client, years: YearlyResul
   if (startBalance <= 0) return 0;
   const rmdByYear = computeHeldBackRmdSchedule(client);
   if (rmdByYear.size === 0) return 0;
-  const stateRate = (client.state_tax_rate ?? 0) / 100;
+  const stateRate = (withResolvedStateTaxRate({ state: client.state ?? '', state_tax_rate: client.state_tax_rate ?? null }).state_tax_rate ?? 0) / 100;
   const filingStatus = (client.filing_status ?? 'single') as FilingStatus;
   let total = 0;
   for (const y of years) {

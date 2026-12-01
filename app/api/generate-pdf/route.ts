@@ -24,6 +24,7 @@ import { getCustomProduct } from '@/lib/products/repository';
 import { getEffectiveGrowthRiderFee, getEffectiveGIData, getEffectiveAnniversaryBonus } from '@/lib/calculations/resolvers/product-resolver';
 import type { CustomProductRow } from '@/lib/products/types';
 import { finalIraBasis, heirTaxableIra, iraBasisShare } from "@/lib/calculations/utils/heir-tax";
+import { withResolvedStateTaxRate } from '@/lib/calculations/utils/state-rate';
 
 // Force dynamic rendering for this route
 export const dynamic = 'force-dynamic';
@@ -1201,8 +1202,8 @@ function prepareTemplateData(reportData: any, branding: BrandingData): TemplateD
     aumGrowthRatePercent: String(client.aum_growth_rate ?? client.rate_of_return ?? 7),
     maxTaxRate: client.max_tax_rate ?? 24,
     state: client.state ?? 'CA',
-    stateTaxRate: client.state_tax_rate ?? 0,
-    stateTaxRatePercent: String(client.state_tax_rate ?? 0),
+    stateTaxRate: withResolvedStateTaxRate({ state: client.state ?? '', state_tax_rate: client.state_tax_rate ?? null }).state_tax_rate ?? 0,
+    stateTaxRatePercent: String(withResolvedStateTaxRate({ state: client.state ?? '', state_tax_rate: client.state_tax_rate ?? null }).state_tax_rate ?? 0),
     // Glossary surfaces these as plain percent strings so the template
     // can interpolate them into the Key Assumptions block without doing
     // its own numeric formatting.

@@ -24,6 +24,7 @@ import { computeTaxableIncomeWithSS } from "./tax-helpers";
 import { getStandardDeduction } from "@/lib/data/standard-deductions";
 import { getTaxExemptIncomeForYear, getPreferentialIncomeForYear } from "./utils/income";
 import type { YearlyResult } from "./types";
+import { withResolvedStateTaxRate } from './utils/state-rate';
 
 interface ClientLike {
   filing_status: string;
@@ -52,9 +53,9 @@ export function computePerYearMarginalConversionTax(
   const otherIncomeWithoutConv = (year.otherIncome ?? 0) + (year.rmdAmount ?? 0);
 
   const stateTaxRateOverride =
-    client.state_tax_rate !== undefined && client.state_tax_rate !== null
-      ? client.state_tax_rate / 100
-      : undefined;
+    // Blank rate → the form's default, same as the engines (utils/state-rate.ts),
+    // so this display line matches the projection it explains.
+    (withResolvedStateTaxRate({ state: client.state ?? '', state_tax_rate: client.state_tax_rate ?? null }).state_tax_rate ?? 0) / 100;
 
   // Preferential income counts toward provisional income like tax-exempt does.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -5,6 +5,7 @@ import { mergeIncomeScheduleIntoClient, projectionYearsFor } from '@/lib/calcula
 import { afterTaxHeldBackRmd } from '@/lib/calculations/utils/held-back-ira';
 import { QLAC_DEFAULT_INCOME_START_AGE, QLAC_PREMIUM_LIMIT_CENTS } from '@/lib/data/qlac-limits';
 import { resolveHeirTaxRate } from '@/lib/calculations/utils/heir-rate';
+import { withResolvedStateTaxRate } from './state-rate';
 
 /**
  * QLAC — Qualified Longevity Annuity Contract.
@@ -178,7 +179,7 @@ export function applyQlacOverlay(client: Client, years: YearlyResult[]): void {
   // Same brokerage rate the held-back residual side-account grows at — the
   // banked payouts sit in the taxable account, not the annuity.
   const growthRate = ((client.baseline_comparison_rate ?? client.rate_of_return ?? 0)) / 100;
-  const stateRate = (client.state_tax_rate ?? 0) / 100;
+  const stateRate = (withResolvedStateTaxRate({ state: client.state ?? '', state_tax_rate: client.state_tax_rate ?? null }).state_tax_rate ?? 0) / 100;
   const filingStatus = (client.filing_status ?? 'single') as FilingStatus;
 
   let cumulativePayouts = 0;
