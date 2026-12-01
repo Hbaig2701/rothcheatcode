@@ -540,7 +540,22 @@ function runGIStrategyScenario(
       // Execute conversion. The RMD + voluntary distribution were already netted
       // out of availableTraditional above; only the conversion and the EXTRA tax
       // pull (beyond the RMD) come off the IRA here.
-      traditionalBalance = availableTraditional - conversionAmount - extraPullForTax;
+      // 10% early-withdrawal penalty on the tax pulled from the IRA under 59.5
+      // (the conversion itself is penalty-exempt). Paid from the IRA alongside
+      // the tax — the client is funding the tax from the IRA — so it actually
+      // leaves the projection; previously it came only out of the taxable
+      // account, which is clamped at $0, so with no brokerage it was booked in
+      // totalTax but never paid. Any part the IRA can't cover still falls to
+      // the taxable account below.
+      const conversionTaxPenalty =
+        extraPullForTax > 0 && age < 60
+          ? Math.round(extraPullForTax * 0.10)
+          : 0;
+      const conversionPenaltyFromIra = Math.min(
+        conversionTaxPenalty,
+        Math.max(0, availableTraditional - conversionAmount - extraPullForTax),
+      );
+      traditionalBalance = availableTraditional - conversionAmount - extraPullForTax - conversionPenaltyFromIra;
       rothBalance = availableRoth + conversionAmount;
 
       // Apply growth
@@ -579,10 +594,7 @@ function runGIStrategyScenario(
       // 59.5. Conversions themselves are penalty-exempt.
       // Penalty applies to the EXTRA pull beyond the RMD (RMDs are 73+, never
       // under 59.5, so extraPullForTax == conversionTaxFromIRA when age < 60).
-      const conversionTaxPenalty =
-        extraPullForTax > 0 && age < 60
-          ? Math.round(extraPullForTax * 0.10)
-          : 0;
+      // conversionTaxPenalty: computed (and IRA-funded where possible) above.
       const voluntaryWithdrawalPenalty = earlyWithdrawalPenaltyOnIRA(age, iraWithdrawalGI);
       const earlyWithdrawalPenalty = conversionTaxPenalty + voluntaryWithdrawalPenalty;
 
@@ -602,7 +614,7 @@ function runGIStrategyScenario(
         : Math.max(0, afterTaxForcedRmd - conversionTaxFundedFromRmd);
       const externalConversionTax = payTaxFromIRA ? 0 : conversionTax;
       const desiredTaxable = boyTaxable + taxableInterest + afterTaxRmdToTaxable
-        - externalConversionTax - irmaaSurcharge - earlyWithdrawalPenalty;
+        - externalConversionTax - irmaaSurcharge - (earlyWithdrawalPenalty - conversionPenaltyFromIra);
       taxableBalance = Math.max(0, desiredTaxable);
 
       // Calculate tax details with SS taxation awareness.
@@ -670,6 +682,7 @@ function runGIStrategyScenario(
         totalIRAWithdrawal: conversionAmount + extraPullForTax + effectiveIraDistribution,
         taxesPaidFromIRA: conversionTaxFromIRA,
         earlyWithdrawalPenalty,
+        earlyPenaltyFromIra: conversionPenaltyFromIra || undefined,
         iraWithdrawal: iraWithdrawalGI,
         rothWithdrawal: rothWithdrawalGI,
         // GI-specific fields

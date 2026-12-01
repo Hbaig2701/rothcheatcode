@@ -8,7 +8,9 @@
  *    balance, so wealth/legacy ignored it. Conservation on a plain no-annuity
  *    IRA (no bonus, no fees, no RMDs before 73):
  *      EOY Traditional = (BOY − IRA outflow − penalty) × (1 + rate)
- *    Both the growth engine and the standard engine (formula.ts).
+ *    Both the growth engine and the standard engine (formula.ts). The GI engine
+ *    took it only from the taxable account (clamped at $0), so with no brokerage
+ *    it was never paid either: EOY Traditional − growth = BOY − outflow − penalty.
  *
  * 2. A blank state_tax_rate gives the same projection as the form's default
  *    rate. The growth strategy used the flat top rate but the baseline used
@@ -17,7 +19,7 @@
  */
 import { makeClient } from './factory';
 import { Reporter } from './assertions';
-import { runGrowthSimulation, runSimulation, createSimulationInput } from '../..';
+import { runGrowthSimulation, runSimulation, runGuaranteedIncomeSimulation, createSimulationInput } from '../..';
 import { getDefaultStateTaxRate } from '../../../data/states';
 
 const r = new Reporter();
@@ -59,6 +61,31 @@ for (const engine of ['growth', 'standard'] as const)
     r.ran();
     if (!sawPenalty) r.record({ fixture: tag, scenario: 'formula', check: 'penalty-present', actual: 0 });
   }
+
+// ---- 1b. GI engine: penalty paid from the IRA when there's no brokerage ----
+for (const bracket of [12, 22, 24]) {
+  const tag = `${F}/penalty/gi/${bracket}`;
+  const c = makeClient({
+    age: 55, blueprint_type: 'flat-rate-compound-income' as never, qualified_account_value: 50_000_000,
+    taxable_accounts: 0, tax_payment_source: 'from_ira', state: 'CA', state_tax_rate: 9.3,
+    gi_conversion_years: 5, gi_conversion_bracket: bracket, income_start_age: 70, end_age: 90, ssi_annual_amount: 0,
+  });
+  const f = runGuaranteedIncomeSimulation(createSimulationInput(c, null)).formula;
+  let sawPenalty = false;
+  for (const y of f) {
+    if (y.age >= 60 || (y.conversionAmount ?? 0) <= 0) continue;
+    const pen = y.earlyWithdrawalPenalty ?? 0;
+    if (pen > 0) sawPenalty = true;
+    r.ran();
+    const expected = (y.traditionalBOY ?? 0) - (y.totalIRAWithdrawal ?? 0) - pen;
+    const actual = y.traditionalBalance - (y.traditionalGrowth ?? 0);
+    if (Math.abs(actual - expected) > 200) {
+      r.record({ fixture: tag, scenario: 'formula', check: 'gi-penalty-debited', year: y.year, expected, actual });
+    }
+  }
+  r.ran();
+  if (!sawPenalty) r.record({ fixture: tag, scenario: 'formula', check: 'penalty-present', actual: 0 });
+}
 
 // ---- 2. Blank state rate == the form's default rate ----
 for (const engine of ['growth', 'standard'] as const)

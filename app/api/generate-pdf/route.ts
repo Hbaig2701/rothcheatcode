@@ -457,8 +457,10 @@ function processYearlyData(years: any[], client: any, scenario: 'baseline' | 'fo
     // adding rothWithdrawal fixes the deeply-negative "interest" that showed for
     // clients with a Roth-draining withdrawal schedule (Jorge Tola ticket).
     const rothWithdrawal = year.rothWithdrawal ?? 0;
+    // + the early-withdrawal penalty debited from the IRA (v94), which also
+    // left the balance but isn't part of totalIRAWithdrawal.
     const nonConversionIraOut = year.totalIRAWithdrawal != null
-      ? Math.max(0, year.totalIRAWithdrawal - (year.conversionAmount ?? 0))
+      ? Math.max(0, year.totalIRAWithdrawal - (year.conversionAmount ?? 0)) + (year.earlyPenaltyFromIra ?? 0)
       : scenario === 'baseline'
         ? distIra
         : (year.taxesPaidFromIRA ?? 0) + (year.rmdAmount ?? 0);
@@ -1045,8 +1047,10 @@ function prepareTemplateData(reportData: any, branding: BrandingData): TemplateD
     // "interest" dive deeply negative for any client with a withdrawal schedule
     // that pulls from the Roth (Jorge Tola / Richard Goldstein ticket).
     const rothWithdrawal = year.rothWithdrawal ?? 0;
+    // + the early-withdrawal penalty debited from the IRA (v94), which also
+    // left the balance but isn't part of totalIRAWithdrawal.
     const nonConversionIraOut = year.totalIRAWithdrawal != null
-      ? Math.max(0, year.totalIRAWithdrawal - (year.conversionAmount ?? 0))
+      ? Math.max(0, year.totalIRAWithdrawal - (year.conversionAmount ?? 0)) + (year.earlyPenaltyFromIra ?? 0)
       : (year.taxesPaidFromIRA ?? 0) + (year.rmdAmount ?? 0);
     const interest = eoyCombined - boyCombined + nonConversionIraOut + rothWithdrawal;
 

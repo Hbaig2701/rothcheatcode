@@ -1820,6 +1820,7 @@ export function runGrowthFormulaScenario(
       taxesPaidExternally: conversionTaxExternal,
       penaltyFreeAllowanceBase: penaltyFreeScope === 'all_distributions' ? boyIRA : taxCapBase,
       earlyWithdrawalPenalty,
+      earlyPenaltyFromIra: conversionPenaltyFromIra || undefined,
       iraWithdrawal,
       rothWithdrawal,
       riderFee: yearRiderFee,

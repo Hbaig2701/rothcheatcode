@@ -1079,6 +1079,7 @@ export function runFormulaScenario(
       taxesPaidFromIRA: conversionTaxFromIRA,
       taxesPaidExternally: conversionTaxExternal,
       earlyWithdrawalPenalty,
+      earlyPenaltyFromIra: penaltyFromIra || undefined,
     });
   }
 

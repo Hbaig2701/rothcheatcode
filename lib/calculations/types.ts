@@ -293,10 +293,14 @@ export interface YearlyResult {
   // the same base as the engine instead of re-deriving a different one.
   penaltyFreeAllowanceBase?: number;
 
-  // 10% early withdrawal penalty on IRA distributions used to pay conversion
-  // taxes when client is under 59.5 (in cents). Assessed on the taxesPaidFromIRA
-  // amount; paid from external funds, not from the IRA itself.
+  // 10% early withdrawal penalty when the client is under 59.5 (in cents): on
+  // the IRA pull that pays conversion tax, plus on voluntary IRA withdrawals.
+  // Included in totalTax.
   earlyWithdrawalPenalty?: number;
+  // The part of the conversion-tax penalty debited from the Traditional IRA
+  // (v94 — it used to be debited from nothing). Not in totalIRAWithdrawal, so
+  // displays that rebuild interest from balance changes must add it back.
+  earlyPenaltyFromIra?: number;
 
   // Voluntary withdrawals from the IRA / Roth, scheduled by the advisor
   // (separate from RMDs and conversions). IRA portion adds to taxable income;
