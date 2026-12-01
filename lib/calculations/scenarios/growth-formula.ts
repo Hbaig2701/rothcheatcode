@@ -1213,6 +1213,26 @@ export function runGrowthFormulaScenario(
       conversionAmount += iraAfterConversion;
       iraAfterConversion = 0;
     }
+    // 10% early-withdrawal penalty on the tax pulled from the IRA under 59.5
+    // (the conversion itself is penalty-exempt, IRC §72(t)(2)(A)(vi); the extra
+    // withdrawal to cover the tax is not). Computed here — after the residual
+    // sweep fixes this year's outflows — so it can be DEBITED: it's paid from
+    // the IRA alongside the tax (a tax-from-IRA client has no outside cash), and
+    // any part a drained IRA can't cover comes from taxable, then Roth (below).
+    // Previously it was added to totalTax but debited from no balance, so
+    // wealth/legacy ignored it. With after-tax basis only the taxable share of
+    // the pull is penalized. (Second-order tax on the penalty dollars themselves
+    // is not modeled.)
+    const totalIraOutForPenalty = effectiveIraDistribution + conversionAmount + extraPullForTax;
+    const conversionTaxPenalty =
+      extraPullForTax > 0 && age < 60
+        ? Math.round((basisYr.active && totalIraOutForPenalty > 0
+            ? Math.round(extraPullForTax * basisYr.taxable(totalIraOutForPenalty) / totalIraOutForPenalty)
+            : extraPullForTax) * 0.10)
+        : 0;
+    const conversionPenaltyFromIra = Math.min(conversionTaxPenalty, iraAfterConversion);
+    iraAfterConversion -= conversionPenaltyFromIra;
+    const conversionPenaltyUnfunded = conversionTaxPenalty - conversionPenaltyFromIra;
     // Basis released by everything that left the IRA this year (Form 8606),
     // after the residual sweep so a drained IRA releases all its basis.
     const iraBasisRecovered = basisYr.nontaxable(effectiveIraDistribution + conversionAmount + extraPullForTax);
@@ -1223,7 +1243,7 @@ export function runGrowthFormulaScenario(
     // Effective IRA distribution already represents the total IRA pull
     // (max of RMD and voluntary, never the sum); the conversion + tax also
     // leave the contract.
-    cumulativeWithdrawn += effectiveIraDistribution + conversionAmount + extraPullForTax;
+    cumulativeWithdrawn += effectiveIraDistribution + conversionAmount + extraPullForTax + conversionPenaltyFromIra;
     // Track cumulative converted (used by 'partial_amount' to enforce the total cap)
     cumulativeConverted += conversionAmount;
 
@@ -1577,10 +1597,7 @@ export function runGrowthFormulaScenario(
     const penaltyShare = (amount: number) => basisYr.active && totalIraOut > 0
       ? Math.round(amount * basisYr.taxable(totalIraOut) / totalIraOut)
       : amount;
-    const conversionTaxPenalty =
-      extraPullForTax > 0 && age < 60
-        ? Math.round(penaltyShare(extraPullForTax) * 0.10)
-        : 0;
+    // conversionTaxPenalty: computed and debited at the IRA step above.
     const voluntaryWithdrawalPenalty = earlyWithdrawalPenaltyOnIRA(age, penaltyShare(iraWithdrawal));
     const earlyWithdrawalPenalty = conversionTaxPenalty + voluntaryWithdrawalPenalty;
 
@@ -1650,6 +1667,14 @@ export function runGrowthFormulaScenario(
       ? boyTaxable + taxableInterest - externalConversionTax
       : boyTaxable + reinvestedRmdToTaxable + taxableInterest - externalConversionTax;
     taxableBalance = Math.max(0, desiredTaxableBalance);
+    // Early-withdrawal penalty the drained IRA couldn't cover: taxable, then Roth.
+    if (conversionPenaltyUnfunded > 0) {
+      const fromTaxable = Math.min(conversionPenaltyUnfunded, taxableBalance);
+      taxableBalance -= fromTaxable;
+      rothBalance = Math.max(0, rothBalance - (conversionPenaltyUnfunded - fromTaxable));
+      rothMirrorBalance = Math.min(rothMirrorBalance, rothBalance);
+      rothManagedBalance = Math.min(rothManagedBalance, rothBalance);
+    }
     // IRA-caused IRMAA is paid from this year's after-tax RMD cash first (in
     // 'reinvested'/'cash' that cash is already in the brokerage; in 'spent' it
     // is the spent RMD), then the brokerage, then the Roth — same order as

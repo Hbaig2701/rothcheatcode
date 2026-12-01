@@ -628,11 +628,15 @@ const SPRENGEL_EXPECTED = {
     // self-consistent gross-up: paying conversion tax from the IRA now consumes
     // more IRA per dollar converted, so less reaches the Roth. finalTraditional
     // still floors to 0 (full conversion drains) and taxOnRMDs stays exactly 0.
-    finalNetWorth:        796_648_734,
+    // Re-locked v94 (2026-12-01): −$478,218. The 10% early-withdrawal penalty on
+    // the tax pulled from the IRA at age 55 (~$58.7K on ~$587K) is now DEBITED
+    // from the IRA — it was booked in totalTax but taken from no balance.
+    // $58.7K × 1.06^36 ≈ $478K at age 90. (David Abreu / Karen Gervasoni.)
+    finalNetWorth:        748_826_889,
     finalTraditional:               0,
-    finalRoth:            796_648_734,
+    finalRoth:            748_826_889,
     finalTaxable:                   0,
-    lifetimeWealth:       796_648_734,
+    lifetimeWealth:       748_826_889,
     taxOnConversions:      34_438_062,
     // v90: +$2,619 — survivor-years tax on non-IRA income at single rates
     // (not deducted from wealth on either side, so finalNetWorth is unchanged).

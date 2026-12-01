@@ -1,0 +1,82 @@
+/**
+ * Two v94 fixes (David Abreu / Karen Gervasoni, Dec 2026).
+ *
+ * Run: npx tsx lib/calculations/__tests__/audit/early-penalty-state-rate.test.ts
+ *
+ * 1. Early-withdrawal penalty is PAID. Under 60, the 10% penalty on conversion
+ *    tax pulled from the IRA used to be added to totalTax but debited from no
+ *    balance, so wealth/legacy ignored it. Conservation on a plain no-annuity
+ *    IRA (no bonus, no fees, no RMDs before 73):
+ *      EOY Traditional = (BOY − IRA outflow − penalty) × (1 + rate)
+ *    Both the growth engine and the standard engine (formula.ts).
+ *
+ * 2. A blank state_tax_rate gives the same projection as the form's default
+ *    rate. The growth strategy used the flat top rate but the baseline used
+ *    progressive brackets (CA/NY/NJ), so the two sides taxed the same income
+ *    differently. createSimulationInput now resolves the blank rate once.
+ */
+import { makeClient } from './factory';
+import { Reporter } from './assertions';
+import { runGrowthSimulation, runSimulation, createSimulationInput } from '../..';
+import { getDefaultStateTaxRate } from '../../../data/states';
+
+const r = new Reporter();
+const F = 'early-penalty-state-rate';
+
+// ---- 1. Penalty debited from the IRA ----
+for (const engine of ['growth', 'standard'] as const)
+  for (const conv of [
+    { conversion_type: 'optimized_amount', max_tax_rate: 12 },
+    { conversion_type: 'optimized_amount', max_tax_rate: 24 },
+    { conversion_type: 'fixed_amount', fixed_conversion_amount: 5_000_000 },
+    { conversion_type: 'full_conversion' },
+  ] as const) {
+    const tag = `${F}/penalty/${engine}/${conv.conversion_type}/${'max_tax_rate' in conv ? conv.max_tax_rate : ''}`;
+    const c = makeClient({
+      age: 55, state: 'CA', state_tax_rate: 9.3, filing_status: 'married_filing_jointly', spouse_age: 55,
+      qualified_account_value: 33_924_235, taxable_accounts: 0, tax_payment_source: 'from_ira',
+      ssi_annual_amount: 0, spouse_ssi_annual_amount: 0, end_age: 90,
+      blueprint_type: 'none', bonus_percent: 0, rate_of_return: 5.4, baseline_comparison_rate: 5.4, post_contract_rate: 5.4,
+      surrender_years: 0, surrender_schedule: null, respect_penalty_free_limit: false, constraint_type: 'bracket_ceiling',
+      non_ssi_income: Array.from({ length: 36 }, (_, i) => ({ year: new Date().getFullYear() + i, age: String(55 + i), type: 'other' as const, gross_taxable: 9_300_000, tax_exempt: 0 })),
+      ...conv,
+    });
+    const input = createSimulationInput(c, null);
+    const f = (engine === 'growth' ? runGrowthSimulation(input) : runSimulation(input)).formula;
+    let sawPenalty = false;
+    for (const y of f) {
+      if (y.age >= 60 || (y.traditionalBOY ?? 0) <= 0) continue;
+      const pen = y.earlyWithdrawalPenalty ?? 0;
+      if (pen > 0) sawPenalty = true;
+      r.ran();
+      const out = y.totalIRAWithdrawal ?? 0;
+      const afterOut = Math.max(0, (y.traditionalBOY ?? 0) - out);
+      const expected = Math.round(Math.max(0, afterOut - pen) * 1.054);
+      if (Math.abs(y.traditionalBalance - expected) > 200) {
+        r.record({ fixture: tag, scenario: 'formula', check: 'penalty-debited', year: y.year, expected, actual: y.traditionalBalance });
+      }
+    }
+    r.ran();
+    if (!sawPenalty) r.record({ fixture: tag, scenario: 'formula', check: 'penalty-present', actual: 0 });
+  }
+
+// ---- 2. Blank state rate == the form's default rate ----
+for (const engine of ['growth', 'standard'] as const)
+  for (const state of ['CA', 'NY', 'NJ', 'TX', 'GA']) {
+    const tag = `${F}/state-rate/${engine}/${state}`;
+    const base = { age: 62, state, filing_status: 'married_filing_jointly' as const, spouse_age: 60, qualified_account_value: 100_000_000,
+      conversion_type: 'optimized_amount' as const, max_tax_rate: 22, tax_payment_source: 'from_ira' as const, end_age: 90 };
+    const run = (rate: number | null) => {
+      const input = createSimulationInput(makeClient({ ...base, state_tax_rate: rate }), null);
+      return engine === 'growth' ? runGrowthSimulation(input) : runSimulation(input);
+    };
+    const blank = run(null), explicit = run(getDefaultStateTaxRate(state));
+    for (const side of ['baseline', 'formula'] as const) {
+      r.ran();
+      const a = blank[side].at(-1)!.netWorth, b = explicit[side].at(-1)!.netWorth;
+      if (a !== b) r.record({ fixture: tag, scenario: side, check: 'blank-equals-default', expected: b, actual: a });
+    }
+  }
+
+r.print('Early-withdrawal penalty paid; blank state rate = form default');
+process.exit(r.breaches.length > 0 ? 1 : 0);

@@ -1,6 +1,7 @@
 import type { Client } from '@/lib/types/client';
 import { resolveHeirTaxRate } from './utils/heir-rate';
 import { withExactBirthDates } from './utils/age';
+import { withResolvedStateTaxRate } from './utils/state-rate';
 import type { SimulationInput, SimulationResult, YearlyResult } from './types';
 import { runBaselineScenario } from './scenarios/baseline';
 import { runFormulaScenario } from './scenarios/formula';
@@ -311,7 +312,7 @@ export function createSimulationInput(
   customProduct?: import("@/lib/products/types").CustomProductRow | null
 ): SimulationInput {
   const currentYear = new Date().getFullYear();
-  client = withExactBirthDates(client, currentYear);
+  client = withResolvedStateTaxRate(withExactBirthDates(client, currentYear));
 
   // Calculate projection years: prefer (end_age - age) if both are available
   let projectionYears: number;

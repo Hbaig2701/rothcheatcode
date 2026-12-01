@@ -818,7 +818,23 @@ export function runFormulaScenario(
     // conversion + tax a few cents above the remaining balance — without this
     // floor that residual compounds via interest into a small negative balance
     // in later years. Mirrors the same floor in growth-formula.ts (Kwanza E.).
-    const iraAfterConversion = Math.max(0, iraAfterRmd - conversionAmount - extraPullForTax);
+    const iraAfterConversionBeforePenalty = Math.max(0, iraAfterRmd - conversionAmount - extraPullForTax);
+    // 10% early-withdrawal penalty on the EXTRA pull to cover tax when under
+    // 59.5 (RMDs are age 73+, so extraPullForTax == conversionTaxFromIRA
+    // whenever age < 60 anyway). The penalty is real money that leaves the
+    // client: it is paid from the IRA alongside the tax (the client is paying
+    // the tax from the IRA, so it has no outside cash), and any part the IRA
+    // can't cover comes from the taxable account, then the Roth (below).
+    // Previously it was added to totalTax but debited from no balance, so
+    // wealth/legacy ignored it. (Second-order tax on the penalty dollars
+    // themselves is not modeled — ~1/3 of 10% of the tax pull.)
+    const earlyWithdrawalPenalty =
+      extraPullForTax > 0 && age < 60
+        ? Math.round(extraPullForTax * 0.10)
+        : 0;
+    const penaltyFromIra = Math.min(earlyWithdrawalPenalty, iraAfterConversionBeforePenalty);
+    const penaltyUnfundedByIra = earlyWithdrawalPenalty - penaltyFromIra;
+    const iraAfterConversion = iraAfterConversionBeforePenalty - penaltyFromIra;
     // Override the per-branch totalIRAWithdrawal so the IRS-visible 1099-R
     // amount matches what was actually distributed (conv + EXTRA tax pull; the
     // RMD-funded tax is already inside rmdAmount). The recomputed federal/state
@@ -881,13 +897,7 @@ export function runFormulaScenario(
     // reads the current year, so computing it earlier is equivalent.
     incomeHistory.set(year, magi + externalMagiIncome);
 
-    // 10% early withdrawal penalty on the EXTRA pull to cover tax when under
-    // 59.5 (RMDs are age 73+, so extraPullForTax == conversionTaxFromIRA
-    // whenever age < 60 anyway).
-    const earlyWithdrawalPenalty =
-      extraPullForTax > 0 && age < 60
-        ? Math.round(extraPullForTax * 0.10)
-        : 0;
+    // earlyWithdrawalPenalty was computed (and debited) at the IRA step above.
 
     // Total tax this year = full federal + full state + IRMAA + penalty.
     // (Previously this was conversionTax only, which silently zeroed out tax
@@ -940,6 +950,13 @@ export function runFormulaScenario(
       ? boyTaxable + taxableInterest - externalConversionTax
       : boyTaxable + reinvestedRmdToTaxable + taxableInterest - externalConversionTax;
     taxableBalance = Math.max(0, desiredTaxableBalance);
+    // Early-withdrawal penalty the drained IRA couldn't cover: taxable, then Roth.
+    if (penaltyUnfundedByIra > 0) {
+      const fromTaxable = Math.min(penaltyUnfundedByIra, taxableBalance);
+      taxableBalance -= fromTaxable;
+      rothBalance = Math.max(0, rothBalance - (penaltyUnfundedByIra - fromTaxable));
+      rothManagedBalance = Math.min(rothManagedBalance, rothBalance);
+    }
 
     // Advisory fee on managed balances, charged pro-rata from each bucket at
     // end of year (after growth, after the conversion-tax flows settle). No tax
