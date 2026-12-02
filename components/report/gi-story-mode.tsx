@@ -544,8 +544,15 @@ function generateGILegacyStory(client: Client, projection: Projection): StoryEnt
   const strategyDB = lastStrat?.incomeBase || 0;
   const baselineDB = lastBase?.incomeBase || 0;
   const baselineTaxable = baseRows.length ? baseRows[baseRows.length - 1].taxableBalance || 0 : 0;
-  const baselineLegacy = Math.round(baselineDB * (1 - heirRate)) + baselineTaxable;
-  const additionalLegacy = strategyDB - baselineLegacy;
+  const strategyTaxable = blueRows.length ? blueRows[blueRows.length - 1].taxableBalance || 0 : 0;
+  // Roth held outside the annuity (the client's existing Roth, same on both sides).
+  const baselineRoth = baseRows.length ? baseRows[baseRows.length - 1].rothBalance || 0 : 0;
+  const strategyRoth = blueRows.length ? blueRows[blueRows.length - 1].rothBalance || 0 : 0;
+  // Total-vs-total, same as the legacy report (the death benefit alone used to
+  // be compared against the do-nothing DB + taxable account).
+  const strategyLegacy = strategyDB + strategyTaxable + strategyRoth;
+  const baselineLegacy = Math.round(baselineDB * (1 - heirRate)) + baselineTaxable + baselineRoth;
+  const additionalLegacy = strategyLegacy - baselineLegacy;
   const lifetimeRMD = baseRows.reduce((s, y) => s + (y.rmdAmount || 0), 0);
   const finalAge = blueRows.length ? blueRows[blueRows.length - 1].age : client.end_age;
 
@@ -634,10 +641,10 @@ function generateGILegacyStory(client: Client, projection: Projection): StoryEnt
   entries.push({
     year: 0, age: finalAge, trigger: "death_legacy",
     headline: "A Tax-Free Legacy",
-    body: `At age ${finalAge}, your heirs receive ${toUSD(strategyDB)} — income-tax-free, paid over 5 years. Doing nothing and keeping it traditional instead leaves them ${toUSD(baselineLegacy)} after taxes, with ${toUSD(lifetimeRMD)} drained by forced RMDs along the way.`,
+    body: `At age ${finalAge}, your heirs receive ${toUSD(strategyLegacy)} income-tax-free${strategyLegacy !== strategyDB ? `, including the ${toUSD(strategyDB)} death benefit paid over 5 years` : `, paid over 5 years`}. Doing nothing and keeping it traditional instead leaves them ${toUSD(baselineLegacy)} after taxes, with ${toUSD(lifetimeRMD)} drained by forced RMDs along the way.`,
     icon: "end", sentiment: additionalLegacy >= 0 ? "positive" : "caution",
     metrics: [
-      { label: "Tax-Free Legacy", value: toUSD(strategyDB) },
+      { label: "Tax-Free Legacy", value: toUSD(strategyLegacy) },
       { label: "Do Nothing", value: toUSD(baselineLegacy) },
       { label: additionalLegacy >= 0 ? "More to Heirs" : "Less to Heirs", value: `${additionalLegacy >= 0 ? "+" : ""}${toUSD(additionalLegacy)}` },
     ],

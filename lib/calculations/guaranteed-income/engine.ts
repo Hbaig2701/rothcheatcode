@@ -98,6 +98,25 @@ function calculateHeirBenefit(
   return baseHeirTax - blueHeirTax;
 }
 
+/**
+ * Layer the client's existing Roth onto a scenario's rows as a separate bucket
+ * that grows at `rate` and is never drawn (see runGuaranteedIncomeSimulation).
+ * Applied identically to both sides, so it changes the totals but never the
+ * difference. Roth is tax-free to heirs, so no heir-tax field moves.
+ */
+function addExistingRothBucket(rows: YearlyResult[], startBalance: number, rate: number): void {
+  let side = startBalance;
+  for (const row of rows) {
+    const boy = side;
+    const growth = Math.round(boy * rate);
+    side = boy + growth;
+    row.rothBOY = (row.rothBOY ?? 0) + boy;
+    row.rothGrowth = (row.rothGrowth ?? 0) + growth;
+    row.rothBalance = (row.rothBalance ?? 0) + side;
+    row.netWorth = (row.netWorth ?? 0) + side;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Main GI Simulation
 // ---------------------------------------------------------------------------
@@ -113,8 +132,20 @@ export interface GIScenarioInternals {
 export function runGuaranteedIncomeSimulation(
   input: SimulationInput
 ): SimulationResult & { giMetrics: GIMetrics; giInternals: GIScenarioInternals } {
-  const { client, startYear, endYear, customProduct } = input;
+  const { client: inputClient, startYear, endYear, customProduct } = input;
   const projectionYears = endYear - startYear + 1;
+
+  // The client's EXISTING Roth is held outside the annuity on BOTH sides. The
+  // strategy used to start its Roth bucket at roth_ira, so Phase 2 bought the
+  // annuity with the existing Roth too (bonus + roll-up on money that was never
+  // converted), while the baseline hard-codes its Roth at $0 — the existing
+  // Roth vanished from the do-nothing side. On a $759K Roth that turned a
+  // -$393K legacy result into +$3.89M (Joshua Williamson / Joseph Sass, Dec
+  // 2026). Now both scenarios run without it (the annuity is bought with
+  // converted dollars only, as the baseline buys with IRA dollars only), and
+  // the same side bucket is added back to both, growing at the same rate.
+  const existingRoth = Math.max(0, inputClient.roth_ira ?? 0);
+  const client = existingRoth > 0 ? { ...inputClient, roth_ira: 0 } : inputClient;
 
   // Run STRATEGY: Convert First, Then Roth GI (tax-free income)
   const { formula, strategyMetrics, strategyGIYearlyData } = runGIStrategyScenario(
@@ -132,6 +163,12 @@ export function runGuaranteedIncomeSimulation(
     strategyMetrics,
     customProduct
   );
+
+  if (existingRoth > 0) {
+    const sideRate = (client.rate_of_return ?? 7) / 100;
+    addExistingRothBucket(formula, existingRoth, sideRate);
+    addExistingRothBucket(baseline, existingRoth, sideRate);
+  }
 
   // Comparison metrics use the engine's actual year-by-year bracket-aware
   // baseline figures (already computed in runGIBaselineScenario via

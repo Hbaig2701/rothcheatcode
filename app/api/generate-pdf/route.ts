@@ -1808,9 +1808,13 @@ function prepareGILegacyTemplateData(reportData: any, branding: BrandingData): G
   const strategyTaxable = (lastOf(projection.blueprint_years) as any)?.taxableBalance ?? 0; // eslint-disable-line @typescript-eslint/no-explicit-any
   const baselineTaxable = (lastOf(projection.baseline_years) as any)?.taxableBalance ?? 0; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-  const strategyLegacy = strategyDB + strategyTaxable;
+  // Roth held outside the annuity (the client's existing Roth, same bucket on both sides).
+  const strategyRoth = (lastOf(projection.blueprint_years) as any)?.rothBalance ?? 0; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const baselineRoth = (lastOf(projection.baseline_years) as any)?.rothBalance ?? 0; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  const strategyLegacy = strategyDB + strategyTaxable + strategyRoth;
   const baselineDBAfterTax = Math.round(baselineDB * (1 - heirRate));
-  const baselineLegacy = baselineDBAfterTax + baselineTaxable;
+  const baselineLegacy = baselineDBAfterTax + baselineTaxable + baselineRoth;
   const additionalLegacy = strategyLegacy - baselineLegacy;
   const legacyWinning = additionalLegacy >= 0;
 

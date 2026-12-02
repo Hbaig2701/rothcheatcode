@@ -49,10 +49,14 @@ export function GILegacyReportDashboard({ client, projection }: Props) {
   // --- Taxable side: strategy leftover; baseline = accumulated after-tax RMDs ---
   const strategyTaxable = last(projection.blueprint_years)?.taxableBalance ?? 0;
   const baselineTaxable = last(projection.baseline_years)?.taxableBalance ?? 0;
+  // Roth held OUTSIDE the annuity (the client's existing Roth — same bucket on
+  // both sides; the annuity's own value is in traditionalBalance). Tax-free.
+  const strategyRoth = last(projection.blueprint_years)?.rothBalance ?? 0;
+  const baselineRoth = last(projection.baseline_years)?.rothBalance ?? 0;
 
   // --- Net legacy to heirs (apples-to-apples) ---
-  const strategyLegacy = strategyDB + strategyTaxable;                            // Roth DB is tax-free
-  const baselineLegacy = Math.round(baselineDB * (1 - heirRate)) + baselineTaxable; // traditional DB taxed to heirs
+  const strategyLegacy = strategyDB + strategyTaxable + strategyRoth;                             // Roth DB is tax-free
+  const baselineLegacy = Math.round(baselineDB * (1 - heirRate)) + baselineTaxable + baselineRoth; // traditional DB taxed to heirs
   const additionalLegacy = strategyLegacy - baselineLegacy;
   const winning = additionalLegacy >= 0;
 

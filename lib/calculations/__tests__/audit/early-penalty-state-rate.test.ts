@@ -12,6 +12,8 @@
  *    took it only from the taxable account (clamped at $0), so with no brokerage
  *    it was never paid either: EOY Traditional − growth = BOY − outflow − penalty.
  *
+ * 4. (below) GI: an existing Roth stays outside the annuity on both sides.
+ *
  * 3. (below) A net/after-tax baseline withdrawal under 59.5 grosses up for the
  *    10% penalty too, so the client actually nets the target.
  *
@@ -125,6 +127,34 @@ for (const age of [52, 57, 63]) {
   const netCash = gross - ((a.totalTax ?? 0) - (b.totalTax ?? 0));
   r.ran();
   if (Math.abs(netCash - 5_000_000) > 200) r.record({ fixture: tag, scenario: 'baseline', check: 'net-target-met', expected: 5_000_000, actual: netCash });
+}
+
+// ---- 4. GI: the existing Roth stays outside the annuity, same on both sides ----
+// The strategy used to buy the annuity with the existing Roth too while the
+// baseline dropped it ($0 Roth), inflating the result by the whole Roth + bonus.
+// Now: purchase amount, death benefit and the strategy-minus-baseline gap are
+// the same with or without an existing Roth, and both sides end with the same
+// Roth balance.
+for (const legacy of [false, true]) {
+  const tag = `${F}/gi-existing-roth/${legacy ? 'legacy' : 'income'}`;
+  const base = { age: 66, blueprint_type: 'flat-rate-compound-income' as never, qualified_account_value: 100_000_000,
+    taxable_accounts: 0, tax_payment_source: 'from_ira' as const, state: 'CA', state_tax_rate: 9.3, bonus_percent: 20,
+    gi_conversion_years: 4, gi_conversion_bracket: 24, income_start_age: 75, end_age: 90, ssi_annual_amount: 0, gi_legacy_mode: legacy };
+  const runR = (roth: number) => runGuaranteedIncomeSimulation(createSimulationInput(makeClient({ ...base, roth_ira: roth }), null));
+  const w = runR(50_000_000), wo = runR(0);
+  r.ran();
+  if (w.giMetrics.purchaseAmount !== wo.giMetrics.purchaseAmount)
+    r.record({ fixture: tag, scenario: 'formula', check: 'purchase-excludes-existing-roth', expected: wo.giMetrics.purchaseAmount, actual: w.giMetrics.purchaseAmount });
+  r.ran();
+  const dbW = w.giMetrics.yearlyData.at(-1)!.incomeBase, dbWo = wo.giMetrics.yearlyData.at(-1)!.incomeBase;
+  if (dbW !== dbWo) r.record({ fixture: tag, scenario: 'formula', check: 'db-excludes-existing-roth', expected: dbWo, actual: dbW });
+  r.ran();
+  const gapW = w.formula.at(-1)!.netWorth - w.baseline.at(-1)!.netWorth;
+  const gapWo = wo.formula.at(-1)!.netWorth - wo.baseline.at(-1)!.netWorth;
+  if (gapW !== gapWo) r.record({ fixture: tag, scenario: 'formula', check: 'gap-independent-of-existing-roth', expected: gapWo, actual: gapW });
+  r.ran();
+  const rothS = w.formula.at(-1)!.rothBalance, rothB = w.baseline.at(-1)!.rothBalance;
+  if (rothS !== rothB || rothB <= 50_000_000) r.record({ fixture: tag, scenario: 'baseline', check: 'existing-roth-on-both-sides', expected: rothS, actual: rothB });
 }
 
 r.print('Early-withdrawal penalty paid; blank state rate = form default');
