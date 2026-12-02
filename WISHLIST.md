@@ -610,3 +610,24 @@ and report are the bulk.
 **Demand signal:** surfaced building BonusRev for Andrew Perri (Nov 2026); no advisor has asked yet.
 
 **Estimated effort:** **half a day.**
+
+---
+
+## Income/legacy annuities: buy with the IRA first, then convert inside the contract
+
+**The pitch:** For income-rider products (Allianz 222+, Athene Agility) advisors want to buy the annuity with Traditional IRA money now, so the income-base bonus applies to the full pre-tax premium and starts rolling up right away, and then convert the contract to Roth in place over several years. In Legacy mode the report then shows the benefit base (the 5-year death benefit) at a chosen age.
+
+**Today:** the guaranteed-income engine always converts first (Phase 1, `gi_conversion_years`) and buys the annuity with the Roth afterward (Phase 2), Legacy mode included. The only buy-first scenario is the do-nothing baseline, which never converts. The growth engine converts in place but has no benefit base or 5-year death benefit.
+
+**What it requires:**
+- A GI strategy timing option (e.g. `gi_purchase_timing: 'after_conversion' | 'before_conversion'`): purchase at year 0 from the Traditional IRA.
+- Conversions taken out of the contract's account value. Tax pulled from the contract reduces the benefit base pro-rata (`benefit_base_draws_down`) and is subject to the penalty-free limit, surrender charges and MVA.
+- Roll-up during the conversion years.
+- A decision on the conversion's taxable value: account value, or fair market value including the rider (Treas. Reg. 1.408A-4 Q&A-14), which is David's open Q2.
+- Report and PDF wording for the new timeline.
+
+**Demand signal:**
+- David Abreu (June 2026 build plan, Q1: "buy annuity w/ IRA now → convert in place → BB to heirs over 5 yrs").
+- Joshua Williamson (ticket 6248366f, Dec 1 2026, client Joseph Sass: "Why would we want to delay the bonus and convert before buying the annuity?").
+
+**Estimated effort:** **3–5 days** including validation against an Allianz 222+ illustration.
