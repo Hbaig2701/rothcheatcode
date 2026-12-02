@@ -1289,8 +1289,14 @@ function runGIStrategyScenario(
       const strategyDenom = strategySsPart + strategyOrdPart;
       const strategyFedTaxOnSS = strategyDenom > 0 && strategySsPart > 0 ? Math.round(strategyIncomeFederalTax * strategySsPart / strategyDenom) : 0;
       const strategyStateTaxOnSS = strategyDenom > 0 && strategySsPart > 0 ? Math.round(strategyIncomeStateTax * strategySsPart / strategyDenom) : 0;
-      // Bank the tax-free GI, then net out the pension/SS tax (mirrors baseline).
-      taxableBalance = boyTaxable + grossGI + taxableInterest - strategyIncomeTotalTax;
+      // Bank the tax-free GI. Pension/SS tax is paid from that income (it's the
+      // same on the baseline, which now charges only the tax its GI causes);
+      // only IRMAA the IRA caused (e.g. the conversions' 2-year lookback) is
+      // charged here.
+      const strategyIraIrmaa = age >= 65
+        ? Math.max(0, irmaaSurcharge - calculateIRMAAWithLookback(year, noIraIncomeHistory, client.filing_status).annualSurcharge)
+        : 0;
+      taxableBalance = Math.max(0, boyTaxable + grossGI + taxableInterest - strategyIraIrmaa);
 
       // Account growth this year (interest after payout, before rider fee)
       const traditionalGrowth = accountInterest;
@@ -2189,17 +2195,40 @@ function runGIBaselineScenario(
       }
 
       const totalTax = federalResult.totalTax + stateResult.totalTax + irmaaSurcharge;
-      const netGI = grossGI - federalResult.totalTax - stateResult.totalTax;
+      // Tax the GI income CAUSES: Tax(with GI) − Tax(without GI), SS-torpedo
+      // aware. Tax on pension/wages/SS on their own is paid from that income
+      // (same "option B" rule as every other phase, baseline.ts and
+      // growth-formula.ts) and is identical on the strategy side. Previously the
+      // full year's tax came out of the brokerage here (driving it negative for
+      // clients with outside income) and was netted from the GI — understating
+      // the baseline's after-tax income and overstating the Roth GI's edge.
+      const noGiTaxInfo = computeTaxableIncomeWithSS({
+        otherIncome,
+        ssBenefits: ssIncome,
+        taxExemptInterest: taxExemptNonSSI,
+        deductions,
+        filingStatus: client.filing_status,
+        age,
+        spouseAge: spouseAge ?? undefined,
+        taxYear: year,
+      });
+      const giFederalTax = Math.max(0, federalResult.totalTax - calculateFederalTax({ taxableIncome: noGiTaxInfo.taxableIncome, filingStatus: client.filing_status, taxYear: year }).totalTax);
+      const giStateTax = Math.max(0, stateResult.totalTax - calculateStateTax({ taxableIncome: noGiTaxInfo.taxableIncome, state: client.state, filingStatus: client.filing_status, overrideRate: stateTaxRateDecimal }).totalTax);
+      const giTax = giFederalTax + giStateTax;
+      const giIrmaa = age >= 65
+        ? Math.max(0, irmaaSurcharge - calculateIRMAAWithLookback(year, noIraIncomeHistory, client.filing_status).annualSurcharge)
+        : 0;
+      const netGI = grossGI - giTax;
 
       // Track first year values
       if (totalGrossPaid === 0) {
-        firstYearTax = federalResult.totalTax + stateResult.totalTax;
+        firstYearTax = giTax;
         firstYearNetIncome = netGI;
       }
 
       totalGrossPaid += grossGI;
       totalNetPaid += netGI;
-      totalTaxOnIncome += federalResult.totalTax + stateResult.totalTax;
+      totalTaxOnIncome += giTax;
       cumulativeIncome += netGI;
 
       // Pro-rata benefit-base draw-down (Allianz 222 / Athene Agility): the
@@ -2238,7 +2267,7 @@ function runGIBaselineScenario(
 
       // Taxable account receives after-tax GI income
       const taxableInterest = brokerageInterest(boyTaxable, boyTaxableCash, rateOfReturn);
-      taxableBalance = boyTaxable + grossGI + taxableInterest - totalTax;
+      taxableBalance = Math.max(0, boyTaxable + grossGI + taxableInterest - giTax - giIrmaa);
       taxableCash = nextTaxableCash(baselineRmdTreatment, boyTaxableCash, 0, taxableBalance);
 
       // Calculate tax details. AGI/taxable-SS already computed above.

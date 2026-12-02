@@ -12,6 +12,8 @@
  *    took it only from the taxable account (clamped at $0), so with no brokerage
  *    it was never paid either: EOY Traditional − growth = BOY − outflow − penalty.
  *
+ * 6. (below) GI income phase: outside-income tax is paid from that income.
+ *
  * 5. (below) GI: each side pays the IRMAA its IRA money causes (and only that).
  *
  * 4. (below) GI: an existing Roth stays outside the annuity on both sides.
@@ -269,6 +271,38 @@ for (const legacy of [false, true]) {
   const expected = prev.rothBalance - (p.irmaaSurcharge ?? 0);
   if (Math.abs(p.traditionalBalance - expected) > 2)
     r.record({ fixture: tag, scenario: 'formula', check: 'purchase-year-irmaa-from-annuity', year: p.year, expected, actual: p.traditionalBalance });
+}
+
+// ---- 6. GI income phase: tax on outside income is paid from that income ----
+// Both sides used to charge the FULL year's tax (pension + SS + GI) to the
+// brokerage, driving it negative for clients with outside income, and netted
+// it from the baseline's "after-tax GI". Now each side's brokerage pays only
+// what its GI/IRA causes: strategy EOY = BOY × 1.06 + GI (Roth GI is tax-free,
+// no IRA IRMAA once the lookback has passed); baseline never goes negative and
+// its annual tax is the GI's marginal tax, unchanged by a pension's own tax.
+{
+  const tag = `${F}/gi-income-phase`;
+  const y0 = new Date().getFullYear();
+  const mk = (pension: number) => makeClient({ age: 62, blueprint_type: 'compound-rollup-income' as never, filing_status: 'single', state: 'TX', state_tax_rate: 0,
+    qualified_account_value: 60_000_000, taxable_accounts: 0, tax_payment_source: 'from_ira', rate_of_return: 6,
+    gi_conversion_years: 3, gi_conversion_bracket: 24, income_start_age: 70, end_age: 90, ssi_annual_amount: 3_000_000,
+    non_ssi_income: pension ? Array.from({ length: 30 }, (_, i) => ({ year: y0 + i, age: String(62 + i), type: 'pension' as const, gross_taxable: pension, tax_exempt: 0 })) : [] });
+  const res = runGuaranteedIncomeSimulation(createSimulationInput(mk(15_000_000), null));
+  let sawIncome = false;
+  for (const y of res.formula) {
+    if (y.giPhase !== 'income' || y.age < 72) continue;
+    sawIncome = true;
+    r.ran();
+    const expected = Math.round((y.taxableBOY ?? 0) * 1.06) + (y.rmdAmount ?? 0);
+    if (Math.abs(y.taxableBalance - expected) > 2)
+      r.record({ fixture: tag, scenario: 'formula', check: 'strategy-banks-gi-untaxed', year: y.year, expected, actual: y.taxableBalance });
+  }
+  r.ran();
+  if (!sawIncome) r.record({ fixture: tag, scenario: 'formula', check: 'income-present', actual: 0 });
+  for (const y of res.baseline) {
+    r.ran();
+    if (y.taxableBalance < 0) r.record({ fixture: tag, scenario: 'baseline', check: 'no-negative-taxable', year: y.year, actual: y.taxableBalance });
+  }
 }
 
 r.print('Early-withdrawal penalty paid; blank state rate = form default');
