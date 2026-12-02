@@ -376,6 +376,11 @@ function runGIStrategyScenario(
 
   // --- Tracking ---
   const incomeHistory = new Map<number, number>();
+  // Same MAGI history without any IRA money (conversions, RMDs, tax pulls,
+  // voluntary IRA withdrawals) — IRMAA with minus IRMAA without = the IRMAA the
+  // IRA causes, which is what each side pays from its balances outside the
+  // income phase (mirrors baseline.ts / growth-formula.ts).
+  const noIraIncomeHistory = new Map<number, number>();
   let totalConversionTax = 0;
   let totalRiderFees = 0;
   let cumulativeIncome = 0;
@@ -614,6 +619,7 @@ function runGIStrategyScenario(
       const grossIncomeWithConversion = otherIncome + conversionAmount + extraPullForTax + effectiveIraDistribution;
       const magi = grossIncomeWithConversion + taxExemptNonSSI + ssIncome;
       incomeHistory.set(year, magi + externalMagiIncome);
+      noIraIncomeHistory.set(year, otherIncome + taxExemptNonSSI + ssIncome + externalMagiIncome);
 
       // IRMAA surcharge + tier both come from the same 2-year-lookback MAGI
       // so the displayed tier matches the dollar surcharge on the same row.
@@ -625,6 +631,9 @@ function runGIStrategyScenario(
         irmaaSurcharge = irmaaResult.annualSurcharge;
         irmaaTierFromLookback = irmaaResult.tier;
       }
+      const iraIrmaa = age >= 65
+        ? Math.max(0, irmaaSurcharge - calculateIRMAAWithLookback(year, noIraIncomeHistory, client.filing_status).annualSurcharge)
+        : 0;
 
       // 10% early withdrawal penalty applies to (a) IRA-funded conversion tax
       // when under 59.5 and (b) any voluntary IRA pull this year when under
@@ -651,8 +660,19 @@ function runGIStrategyScenario(
         : Math.max(0, afterTaxForcedRmd - conversionTaxFundedFromRmd);
       const externalConversionTax = payTaxFromIRA ? 0 : conversionTax;
       const desiredTaxable = boyTaxable + taxableInterest + afterTaxRmdToTaxable
-        - externalConversionTax - irmaaSurcharge - (earlyWithdrawalPenalty - conversionPenaltyFromIra);
+        - externalConversionTax - iraIrmaa - (earlyWithdrawalPenalty - conversionPenaltyFromIra);
       taxableBalance = Math.max(0, desiredTaxable);
+      // IRA-caused IRMAA and the penalty that neither the IRA (emptied in the
+      // last conversion year) nor the taxable account could cover come from the
+      // Roth, as in growth-formula.ts — otherwise they were booked in totalTax
+      // but paid by no balance. Only the IRA-caused IRMAA is charged (what
+      // pension/SS alone cause is the same on both sides and the baseline
+      // doesn't pay it either).
+      const penaltyShortfall = Math.min(
+        Math.max(0, earlyWithdrawalPenalty - conversionPenaltyFromIra) + iraIrmaa,
+        Math.max(0, -desiredTaxable),
+      );
+      if (penaltyShortfall > 0) rothBalance = Math.max(0, rothBalance - penaltyShortfall);
 
       // Calculate tax details with SS taxation awareness.
       const convPhaseTaxInfo = computeTaxableIncomeWithSS({
@@ -822,6 +842,7 @@ function runGIStrategyScenario(
       // IRMAA tracking
       const magi = otherIncome + taxExemptNonSSI + ssIncome;
       incomeHistory.set(year, magi + externalMagiIncome);
+      noIraIncomeHistory.set(year, otherIncome + taxExemptNonSSI + ssIncome + externalMagiIncome);
 
       // IRMAA surcharge + tier both come from the same 2-year-lookback MAGI
       // so the displayed tier matches the dollar surcharge on the same row.
@@ -833,6 +854,14 @@ function runGIStrategyScenario(
         irmaaSurcharge = irmaaResult.annualSurcharge;
         irmaaTierFromLookback = irmaaResult.tier;
       }
+      const iraIrmaa = age >= 65
+        ? Math.max(0, irmaaSurcharge - calculateIRMAAWithLookback(year, noIraIncomeHistory, client.filing_status).annualSurcharge)
+        : 0;
+      // Pay the IRA-caused IRMAA (incl. the 2-year lookback on the conversions)
+      // from the taxable account. Previously only the conversion years paid
+      // IRMAA, and they paid ALL of it (incl. what pension/SS alone cause, which
+      // the baseline never paid).
+      taxableBalance = Math.max(0, taxableBalance - iraIrmaa);
 
       // Calculate tax details (with SS taxation awareness for display)
       const purchaseTaxInfo = computeTaxableIncomeWithSS({
@@ -988,6 +1017,7 @@ function runGIStrategyScenario(
       // IRMAA
       const magi = otherIncome + taxExemptNonSSI + ssIncome;
       incomeHistory.set(year, magi + externalMagiIncome);
+      noIraIncomeHistory.set(year, otherIncome + taxExemptNonSSI + ssIncome + externalMagiIncome);
 
       // IRMAA surcharge + tier both come from the same 2-year-lookback MAGI
       // so the displayed tier matches the dollar surcharge on the same row.
@@ -999,6 +1029,14 @@ function runGIStrategyScenario(
         irmaaSurcharge = irmaaResult.annualSurcharge;
         irmaaTierFromLookback = irmaaResult.tier;
       }
+      const iraIrmaa = age >= 65
+        ? Math.max(0, irmaaSurcharge - calculateIRMAAWithLookback(year, noIraIncomeHistory, client.filing_status).annualSurcharge)
+        : 0;
+      // Pay the IRA-caused IRMAA (incl. the 2-year lookback on the conversions)
+      // from the taxable account. Previously only the conversion years paid
+      // IRMAA, and they paid ALL of it (incl. what pension/SS alone cause, which
+      // the baseline never paid).
+      taxableBalance = Math.max(0, taxableBalance - iraIrmaa);
 
       // Calculate tax details (with SS taxation awareness)
       const strategyDeferralTaxInfo = computeTaxableIncomeWithSS({
@@ -1172,6 +1210,7 @@ function runGIStrategyScenario(
       // IRMAA (GI from Roth doesn't count toward MAGI)
       const magi = otherIncome + taxExemptNonSSI + ssIncome;
       incomeHistory.set(year, magi + externalMagiIncome);
+      noIraIncomeHistory.set(year, otherIncome + taxExemptNonSSI + ssIncome + externalMagiIncome);
 
       // IRMAA surcharge + tier both come from the same 2-year-lookback MAGI
       // so the displayed tier matches the dollar surcharge on the same row.
@@ -1421,6 +1460,11 @@ function runGIBaselineScenario(
 
   // --- Tracking ---
   const incomeHistory = new Map<number, number>();
+  // Same MAGI history without any IRA money (conversions, RMDs, tax pulls,
+  // voluntary IRA withdrawals) — IRMAA with minus IRMAA without = the IRMAA the
+  // IRA causes, which is what each side pays from its balances outside the
+  // income phase (mirrors baseline.ts / growth-formula.ts).
+  const noIraIncomeHistory = new Map<number, number>();
   let totalGrossPaid = 0;
   let totalNetPaid = 0;
   let totalTaxOnIncome = 0;
@@ -1541,6 +1585,7 @@ function runGIBaselineScenario(
       // IRMAA. Voluntary IRA pulls + forced RMD feed into MAGI/income like ordinary income.
       const magi = otherIncome + iraWithdrawalW + rmdAmount + taxExemptNonSSI + ssIncome;
       incomeHistory.set(year, magi + externalMagiIncome);
+      noIraIncomeHistory.set(year, otherIncome + taxExemptNonSSI + ssIncome + externalMagiIncome);
 
       // IRMAA surcharge + tier both come from the same 2-year-lookback MAGI
       // so the displayed tier matches the dollar surcharge on the same row.
@@ -1552,6 +1597,13 @@ function runGIBaselineScenario(
         irmaaSurcharge = irmaaResult.annualSurcharge;
         irmaaTierFromLookback = irmaaResult.tier;
       }
+      const iraIrmaa = age >= 65
+        ? Math.max(0, irmaaSurcharge - calculateIRMAAWithLookback(year, noIraIncomeHistory, client.filing_status).annualSurcharge)
+        : 0;
+      // Pay the IRA-caused (RMD-driven) IRMAA from the taxable account — it was
+      // booked in totalTax but never paid on the do-nothing side.
+      taxableBalance = Math.max(0, taxableBalance - iraIrmaa);
+      taxableCash = Math.min(taxableCash, taxableBalance);
 
       // Calculate tax details (with SS taxation awareness). RMD is ordinary income.
       const waitingTaxInfo = computeTaxableIncomeWithSS({
@@ -1705,6 +1757,7 @@ function runGIBaselineScenario(
       // IRMAA
       const magi = otherIncome + taxExemptNonSSI + ssIncome;
       incomeHistory.set(year, magi + externalMagiIncome);
+      noIraIncomeHistory.set(year, otherIncome + taxExemptNonSSI + ssIncome + externalMagiIncome);
 
       // IRMAA surcharge + tier both come from the same 2-year-lookback MAGI
       // so the displayed tier matches the dollar surcharge on the same row.
@@ -1716,6 +1769,13 @@ function runGIBaselineScenario(
         irmaaSurcharge = irmaaResult.annualSurcharge;
         irmaaTierFromLookback = irmaaResult.tier;
       }
+      const iraIrmaa = age >= 65
+        ? Math.max(0, irmaaSurcharge - calculateIRMAAWithLookback(year, noIraIncomeHistory, client.filing_status).annualSurcharge)
+        : 0;
+      // Pay the IRA-caused (RMD-driven) IRMAA from the taxable account — it was
+      // booked in totalTax but never paid on the do-nothing side.
+      taxableBalance = Math.max(0, taxableBalance - iraIrmaa);
+      taxableCash = Math.min(taxableCash, taxableBalance);
 
       // Calculate tax details (with SS taxation awareness)
       const baselinePurchaseTaxInfo = computeTaxableIncomeWithSS({
@@ -1915,6 +1975,7 @@ function runGIBaselineScenario(
       // IRMAA (the RMD counts toward MAGI)
       const magi = otherIncome + rmdAmount + taxExemptNonSSI + ssIncome;
       incomeHistory.set(year, magi + externalMagiIncome);
+      noIraIncomeHistory.set(year, otherIncome + taxExemptNonSSI + ssIncome + externalMagiIncome);
 
       // IRMAA surcharge + tier both come from the same 2-year-lookback MAGI
       // so the displayed tier matches the dollar surcharge on the same row.
@@ -1926,6 +1987,13 @@ function runGIBaselineScenario(
         irmaaSurcharge = irmaaResult.annualSurcharge;
         irmaaTierFromLookback = irmaaResult.tier;
       }
+      const iraIrmaa = age >= 65
+        ? Math.max(0, irmaaSurcharge - calculateIRMAAWithLookback(year, noIraIncomeHistory, client.filing_status).annualSurcharge)
+        : 0;
+      // Pay the IRA-caused (RMD-driven) IRMAA from the taxable account — it was
+      // booked in totalTax but never paid on the do-nothing side.
+      taxableBalance = Math.max(0, taxableBalance - iraIrmaa);
+      taxableCash = Math.min(taxableCash, taxableBalance);
 
       // Calculate tax details (with SS taxation awareness). The RMD is ordinary
       // income, so it flows into AGI / taxable income / bracket display.
@@ -2076,6 +2144,7 @@ function runGIBaselineScenario(
       // IRMAA (Traditional GI income counts toward MAGI)
       const magi = grossTaxableIncome + taxExemptNonSSI + ssIncome;
       incomeHistory.set(year, magi + externalMagiIncome);
+      noIraIncomeHistory.set(year, otherIncome + taxExemptNonSSI + ssIncome + externalMagiIncome);
 
       // IRMAA surcharge + tier both come from the same 2-year-lookback MAGI
       // so the displayed tier matches the dollar surcharge on the same row.

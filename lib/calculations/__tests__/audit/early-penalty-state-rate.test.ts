@@ -12,6 +12,8 @@
  *    took it only from the taxable account (clamped at $0), so with no brokerage
  *    it was never paid either: EOY Traditional − growth = BOY − outflow − penalty.
  *
+ * 5. (below) GI: each side pays the IRMAA its IRA money causes (and only that).
+ *
  * 4. (below) GI: an existing Roth stays outside the annuity on both sides.
  *
  * 3. (below) A net/after-tax baseline withdrawal under 59.5 grosses up for the
@@ -92,6 +94,26 @@ for (const bracket of [12, 22, 24]) {
   if (!sawPenalty) r.record({ fixture: tag, scenario: 'formula', check: 'penalty-present', actual: 0 });
 }
 
+// ---- 1c. GI last conversion year empties the IRA: its penalty comes from the Roth ----
+// (no taxable account). EOY Roth = (BOY Roth + conversion) × 1.06 − unpaid penalty.
+for (const years of [2, 3]) {  // 4 years: last-year remainder is under the deduction, no tax/penalty
+  const tag = `${F}/penalty/gi-last-year/${years}`;
+  const c = makeClient({
+    age: 55, blueprint_type: 'flat-rate-compound-income' as never, qualified_account_value: 50_000_000,
+    taxable_accounts: 0, tax_payment_source: 'from_ira', state: 'CA', state_tax_rate: 9.3, rate_of_return: 6,
+    gi_conversion_years: years, gi_conversion_bracket: 24, income_start_age: 70, end_age: 90, ssi_annual_amount: 0,
+  });
+  const f = runGuaranteedIncomeSimulation(createSimulationInput(c, null)).formula;
+  const last = f.filter(y => y.giPhase === 'conversion').at(-1)!;
+  const unpaid = (last.earlyWithdrawalPenalty ?? 0) - (last.earlyPenaltyFromIra ?? 0);
+  r.ran();
+  if (unpaid <= 0) { r.record({ fixture: tag, scenario: 'formula', check: 'last-year-penalty-present', actual: unpaid }); continue; }
+  const expected = Math.round(((last.rothBOY ?? 0) + (last.conversionAmount ?? 0)) * 1.06) - unpaid;
+  r.ran();
+  if (Math.abs(last.rothBalance - expected) > 2)
+    r.record({ fixture: tag, scenario: 'formula', check: 'gi-last-year-penalty-from-roth', year: last.year, expected, actual: last.rothBalance });
+}
+
 // ---- 2. Blank state rate == the form's default rate ----
 for (const engine of ['growth', 'standard'] as const)
   for (const state of ['CA', 'NY', 'NJ', 'TX', 'GA']) {
@@ -155,6 +177,50 @@ for (const legacy of [false, true]) {
   r.ran();
   const rothS = w.formula.at(-1)!.rothBalance, rothB = w.baseline.at(-1)!.rothBalance;
   if (rothS !== rothB || rothB <= 50_000_000) r.record({ fixture: tag, scenario: 'baseline', check: 'existing-roth-on-both-sides', expected: rothS, actual: rothB });
+}
+
+// ---- 5. GI IRMAA: each side pays the IRMAA its IRA money causes, and only that ----
+// (a) A $1 IRA with a pension big enough for IRMAA: no IRA-caused IRMAA, so both
+//     sides' taxable accounts must match year for year (the strategy used to pay
+//     the pension's IRMAA in its conversion years; the baseline never did).
+// (b) Legacy baseline with no other income: all IRMAA is RMD-caused and must be
+//     paid: EOY taxable = BOY × 1.06 + RMD − RMD tax − IRMAA.
+{
+  const tag = `${F}/gi-irmaa/pension-only`;
+  const c = makeClient({ age: 66, blueprint_type: 'flat-rate-compound-income' as never, qualified_account_value: 100,
+    taxable_accounts: 50_000_000, tax_payment_source: 'from_ira', state: 'TX', state_tax_rate: 0, rate_of_return: 6,
+    gi_conversion_years: 3, gi_conversion_bracket: 24, income_start_age: 75, end_age: 90, ssi_annual_amount: 0,
+    non_ssi_income: Array.from({ length: 30 }, (_, i) => ({ year: new Date().getFullYear() + i, age: String(66 + i), type: 'pension' as const, gross_taxable: 30_000_000, tax_exempt: 0 })) });
+  const res = runGuaranteedIncomeSimulation(createSimulationInput(c, null));
+  let sawIrmaa = false;
+  for (let i = 0; i < res.formula.length; i++) {
+    const s = res.formula[i], b = res.baseline[i];
+    if (s.giPhase === 'income' || b.giPhase === 'income') break;
+    if ((s.irmaaSurcharge ?? 0) > 0) sawIrmaa = true;
+    r.ran();
+    if (Math.abs(s.taxableBalance - b.taxableBalance) > 2)
+      r.record({ fixture: tag, scenario: 'formula', check: 'no-ira-irmaa-symmetric', year: s.year, expected: b.taxableBalance, actual: s.taxableBalance });
+  }
+  r.ran();
+  if (!sawIrmaa) r.record({ fixture: tag, scenario: 'formula', check: 'irmaa-present', actual: 0 });
+}
+{
+  const tag = `${F}/gi-irmaa/baseline-rmd`;
+  const c = makeClient({ age: 74, blueprint_type: 'flat-rate-compound-income' as never, qualified_account_value: 500_000_000,
+    taxable_accounts: 10_000_000, tax_payment_source: 'from_ira', state: 'TX', state_tax_rate: 0, rate_of_return: 6,
+    gi_conversion_years: 3, gi_conversion_bracket: 24, gi_legacy_mode: true, rmd_treatment: 'reinvested', end_age: 90, ssi_annual_amount: 0 });
+  const res = runGuaranteedIncomeSimulation(createSimulationInput(c, null));
+  let sawIrmaa = false;
+  for (const y of res.baseline) {
+    const irmaa = y.irmaaSurcharge ?? 0;
+    if (irmaa > 0) sawIrmaa = true;
+    r.ran();
+    const expected = Math.round((y.taxableBOY ?? 0) * 1.06) + (y.rmdAmount ?? 0) - (y.federalTax ?? 0) - (y.stateTax ?? 0) - irmaa;
+    if (Math.abs(y.taxableBalance - expected) > 2)
+      r.record({ fixture: tag, scenario: 'baseline', check: 'rmd-irmaa-paid', year: y.year, expected, actual: y.taxableBalance });
+  }
+  r.ran();
+  if (!sawIrmaa) r.record({ fixture: tag, scenario: 'baseline', check: 'irmaa-present', actual: 0 });
 }
 
 r.print('Early-withdrawal penalty paid; blank state rate = form default');
