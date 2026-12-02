@@ -12,6 +12,9 @@
  *    took it only from the taxable account (clamped at $0), so with no brokerage
  *    it was never paid either: EOY Traditional − growth = BOY − outflow − penalty.
  *
+ * 3. (below) A net/after-tax baseline withdrawal under 59.5 grosses up for the
+ *    10% penalty too, so the client actually nets the target.
+ *
  * 2. A blank state_tax_rate gives the same projection as the form's default
  *    rate. The growth strategy used the flat top rate but the baseline used
  *    progressive brackets (CA/NY/NJ), so the two sides taxed the same income
@@ -104,6 +107,25 @@ for (const engine of ['growth', 'standard'] as const)
       if (a !== b) r.record({ fixture: tag, scenario: side, check: 'blank-equals-default', expected: b, actual: a });
     }
   }
+
+// ---- 3. Baseline net (after-tax) withdrawal target nets the target under 59.5 ----
+// netCash = gross − (totalTax with the pull − totalTax without it); totalTax
+// includes the 10% penalty, which the gross-up used to leave out.
+for (const age of [52, 57, 63]) {
+  const tag = `${F}/net-target/${age}`;
+  const y0 = new Date().getFullYear() + 1;
+  const base = { age, state: 'CA', state_tax_rate: 9.3, filing_status: 'married_filing_jointly' as const, spouse_age: age,
+    qualified_account_value: 100_000_000, end_age: 90, ssi_annual_amount: 0, spouse_ssi_annual_amount: 0 };
+  const withW = createSimulationInput(makeClient({ ...base,
+    withdrawals: [{ year: y0, amount: 5_000_000, source: 'ira', net: true }] as never }), null);
+  const noW = createSimulationInput(makeClient(base), null);
+  const a = runGrowthSimulation(withW).baseline.find(y => y.year === y0)!;
+  const b = runGrowthSimulation(noW).baseline.find(y => y.year === y0)!;
+  const gross = a.iraWithdrawal ?? 0;
+  const netCash = gross - ((a.totalTax ?? 0) - (b.totalTax ?? 0));
+  r.ran();
+  if (Math.abs(netCash - 5_000_000) > 200) r.record({ fixture: tag, scenario: 'baseline', check: 'net-target-met', expected: 5_000_000, actual: netCash });
+}
 
 r.print('Early-withdrawal penalty paid; blank state rate = form default');
 process.exit(r.breaches.length > 0 ? 1 : 0);

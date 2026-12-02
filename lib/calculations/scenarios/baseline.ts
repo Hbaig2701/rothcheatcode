@@ -266,11 +266,20 @@ export function runBaselineScenario(
         const st = calculateStateTax({ taxableIncome: ti.taxableIncome, state: client.state, filingStatus, overrideRate: stateOverride }).totalTax;
         return fed + st;
       };
-      // Marginal tax caused by the VOLUNTARY pull (above the forced RMD).
+      // Marginal tax caused by the VOLUNTARY pull (above the forced RMD), plus
+      // the 10% early-withdrawal penalty under 59.5 — the client nets the
+      // target only after paying both (previously the penalty was left out, so
+      // a pre-59.5 net target fell ~10% short of what the advisor entered).
       const taxRmdOnly = taxAt(0);
+      const penaltyAt = (voluntaryGross: number): number => {
+        const dist = Math.max(rmdRequired, voluntaryGross);
+        return earlyWithdrawalPenaltyOnIRA(age, basisYr.active && dist > 0
+          ? Math.round(voluntaryGross * basisYr.taxable(dist) / dist)
+          : voluntaryGross);
+      };
       let g = netTarget;
       for (let i = 0; i < 12; i++) {
-        const marginalVol = Math.max(0, taxAt(g) - taxRmdOnly);
+        const marginalVol = Math.max(0, taxAt(g) - taxRmdOnly) + penaltyAt(g);
         const netCash = g - marginalVol;
         const err = netTarget - netCash;
         if (Math.abs(err) < 100) break; // within $1
