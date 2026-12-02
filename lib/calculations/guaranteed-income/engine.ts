@@ -660,7 +660,11 @@ function runGIStrategyScenario(
         : Math.max(0, afterTaxForcedRmd - conversionTaxFundedFromRmd);
       const externalConversionTax = payTaxFromIRA ? 0 : conversionTax;
       const desiredTaxable = boyTaxable + taxableInterest + afterTaxRmdToTaxable
-        - externalConversionTax - iraIrmaa - (earlyWithdrawalPenalty - conversionPenaltyFromIra);
+        // Only the conversion-tax penalty is charged here: a voluntary IRA
+        // withdrawal is treated as spent gross, so its own 10% penalty comes out
+        // of that withdrawal (as on the baseline and in growth-formula.ts) —
+        // charging it to the taxable account too paid it twice on this side only.
+        - externalConversionTax - iraIrmaa - (conversionTaxPenalty - conversionPenaltyFromIra);
       taxableBalance = Math.max(0, desiredTaxable);
       // IRA-caused IRMAA and the penalty that neither the IRA (emptied in the
       // last conversion year) nor the taxable account could cover come from the
@@ -669,7 +673,7 @@ function runGIStrategyScenario(
       // pension/SS alone cause is the same on both sides and the baseline
       // doesn't pay it either).
       const penaltyShortfall = Math.min(
-        Math.max(0, earlyWithdrawalPenalty - conversionPenaltyFromIra) + iraIrmaa,
+        Math.max(0, conversionTaxPenalty - conversionPenaltyFromIra) + iraIrmaa,
         Math.max(0, -desiredTaxable),
       );
       if (penaltyShortfall > 0) rothBalance = Math.max(0, rothBalance - penaltyShortfall);

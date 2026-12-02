@@ -114,6 +114,35 @@ for (const years of [2, 3]) {  // 4 years: last-year remainder is under the dedu
     r.record({ fixture: tag, scenario: 'formula', check: 'gi-last-year-penalty-from-roth', year: last.year, expected, actual: last.rothBalance });
 }
 
+// ---- 1d. GI: a voluntary IRA withdrawal's penalty is not ALSO charged to taxable ----
+// Withdrawals are spent gross (penalty inside them) on both sides. Under 60, tax
+// from the IRA, before the last conversion year: taxable grows at 6%, less only
+// a conversion-tax penalty a drained IRA couldn't cover.
+{
+  const tag = `${F}/penalty/gi-voluntary-withdrawal`;
+  const y0 = new Date().getFullYear();
+  const c = makeClient({
+    age: 52, blueprint_type: 'flat-rate-compound-income' as never, qualified_account_value: 80_000_000,
+    taxable_accounts: 10_000_000, tax_payment_source: 'from_ira', state: 'TX', state_tax_rate: 0, rate_of_return: 6,
+    gi_conversion_years: 5, gi_conversion_bracket: 24, income_start_age: 70, end_age: 90, ssi_annual_amount: 0,
+    withdrawals: [0, 1, 2, 3].map(i => ({ year: y0 + i, amount: 2_000_000, source: 'ira' })) as never,
+  });
+  const f = runGuaranteedIncomeSimulation(createSimulationInput(c, null)).formula;
+  let sawVoluntary = false;
+  for (const y of f.filter(r => r.giPhase === 'conversion').slice(0, -1)) {
+    if ((y.iraWithdrawal ?? 0) > 0 && (y.earlyWithdrawalPenalty ?? 0) > (y.earlyPenaltyFromIra ?? 0)) sawVoluntary = true;
+    r.ran();
+    // Only a conversion-tax penalty the (drained) IRA couldn't cover may hit taxable.
+    const voluntaryPen = Math.round((y.iraWithdrawal ?? 0) * 0.10);
+    const convPenUnfunded = (y.earlyWithdrawalPenalty ?? 0) - voluntaryPen - (y.earlyPenaltyFromIra ?? 0);
+    const expected = Math.round((y.taxableBOY ?? 0) * 1.06) - convPenUnfunded;
+    if (Math.abs(y.taxableBalance - expected) > 2)
+      r.record({ fixture: tag, scenario: 'formula', check: 'voluntary-penalty-not-double-charged', year: y.year, expected, actual: y.taxableBalance });
+  }
+  r.ran();
+  if (!sawVoluntary) r.record({ fixture: tag, scenario: 'formula', check: 'voluntary-penalty-present', actual: 0 });
+}
+
 // ---- 2. Blank state rate == the form's default rate ----
 for (const engine of ['growth', 'standard'] as const)
   for (const state of ['CA', 'NY', 'NJ', 'TX', 'GA']) {
