@@ -223,5 +223,24 @@ for (const legacy of [false, true]) {
   if (!sawIrmaa) r.record({ fixture: tag, scenario: 'baseline', check: 'irmaa-present', actual: 0 });
 }
 
+// (c) No taxable account: the conversions' lookback IRMAA due in the purchase
+//     year comes out of the annuity — purchase AV = prior Roth − IRMAA
+//     (compound roll-up preset: bonus goes to the income base, not the AV).
+{
+  const tag = `${F}/gi-irmaa/after-purchase`;
+  const c = makeClient({ blueprint_type: 'compound-rollup-income' as never, filing_status: 'single', age: 62, end_age: 92, state: 'TX',
+    qualified_account_value: 90_000_000, taxable_accounts: 0, gi_conversion_years: 5, gi_conversion_bracket: 24,
+    income_start_age: 74, payout_type: 'individual', ssi_annual_amount: 3_000_000 });
+  const f = runGuaranteedIncomeSimulation(createSimulationInput(c, null)).formula;
+  const i = f.findIndex(y => y.giPhase === 'purchase');
+  const p = f[i], prev = f[i - 1];
+  r.ran();
+  if (!((p.irmaaSurcharge ?? 0) > 0)) r.record({ fixture: tag, scenario: 'formula', check: 'irmaa-present', actual: 0 });
+  r.ran();
+  const expected = prev.rothBalance - (p.irmaaSurcharge ?? 0);
+  if (Math.abs(p.traditionalBalance - expected) > 2)
+    r.record({ fixture: tag, scenario: 'formula', check: 'purchase-year-irmaa-from-annuity', year: p.year, expected, actual: p.traditionalBalance });
+}
+
 r.print('Early-withdrawal penalty paid; blank state rate = form default');
 process.exit(r.breaches.length > 0 ? 1 : 0);

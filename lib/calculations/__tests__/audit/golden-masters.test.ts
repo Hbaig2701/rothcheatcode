@@ -109,14 +109,21 @@ const gi = summarize(makeClient({
 // this single/TX filer a tier in some years → less lifetime IRMAA (totalTax
 // 19,401,440 → 19,330,040) and a slightly higher do-nothing net worth
 // (355,548,789 → 355,783,006). Strategy net worth / conversions unchanged.
+// formulaFinalNetWorth + totalRiderFee re-locked v94 (2026-12-02): GI IRMAA is
+// now PAID by the side whose IRA caused it. This client has no taxable account,
+// so the conversions' IRMAA at 65-66 ($5,355.60, $3,895.20) used to clamp at $0
+// and go unpaid; it now comes from the Roth before purchase (Roth at 66 lower by
+// exactly 535,560 x 1.06 + 389,520), and the age-67 lookback IRMAA comes out of
+// the annuity. Smaller annuity -> net worth 3,469,347 -> 3,421,992 and rider fees
+// 226,254 -> 223,166. Baseline unchanged (no RMDs before income at 74).
 const GI_EXPECTED = {
   baseFinalNetWorth: 356_949_101,
   baseFinalTraditional: 0,
-  formulaFinalNetWorth: 346_934_708,
+  formulaFinalNetWorth: 342_199_190,
   formulaFinalRoth: 0,
   totalConversions: 81_612_560,
   totalTax: 19_199_774,
-  totalRiderFee: 22_625_399,
+  totalRiderFee: 22_316_571,
 };
 
 console.log('=== GROWTH actuals ===');

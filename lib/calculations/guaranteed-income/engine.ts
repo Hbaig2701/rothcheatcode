@@ -861,7 +861,18 @@ function runGIStrategyScenario(
       // from the taxable account. Previously only the conversion years paid
       // IRMAA, and they paid ALL of it (incl. what pension/SS alone cause, which
       // the baseline never paid).
-      taxableBalance = Math.max(0, taxableBalance - iraIrmaa);
+      const irmaaFromTaxable = Math.min(iraIrmaa, Math.max(0, taxableBalance));
+      taxableBalance = Math.max(0, taxableBalance - irmaaFromTaxable);
+      // No taxable money left: the rest comes out of the annuity as a withdrawal
+      // (an excess withdrawal before income), which reduces the benefit base
+      // pro-rata. Previously it clamped at a $0 taxable account and was never paid.
+      const irmaaFromAnnuity = Math.min(iraIrmaa - irmaaFromTaxable, accountValue);
+      if (irmaaFromAnnuity > 0) {
+        const keep = 1 - irmaaFromAnnuity / accountValue;
+        accountValue -= irmaaFromAnnuity;
+        incomeBase = Math.round(incomeBase * keep);
+        originalIncomeBase = Math.round(originalIncomeBase * keep);
+      }
 
       // Calculate tax details (with SS taxation awareness for display)
       const purchaseTaxInfo = computeTaxableIncomeWithSS({
@@ -1036,7 +1047,23 @@ function runGIStrategyScenario(
       // from the taxable account. Previously only the conversion years paid
       // IRMAA, and they paid ALL of it (incl. what pension/SS alone cause, which
       // the baseline never paid).
-      taxableBalance = Math.max(0, taxableBalance - iraIrmaa);
+      const irmaaFromTaxable = Math.min(iraIrmaa, Math.max(0, taxableBalance));
+      taxableBalance = Math.max(0, taxableBalance - irmaaFromTaxable);
+      // No taxable money left: the rest comes out of the annuity as a withdrawal
+      // (an excess withdrawal before income), which reduces the benefit base
+      // pro-rata. Previously it clamped at a $0 taxable account and was never paid.
+      const irmaaFromAnnuity = Math.min(iraIrmaa - irmaaFromTaxable, accountValue);
+      if (irmaaFromAnnuity > 0) {
+        const keep = 1 - irmaaFromAnnuity / accountValue;
+        accountValue -= irmaaFromAnnuity;
+        incomeBase = Math.round(incomeBase * keep);
+        originalIncomeBase = Math.round(originalIncomeBase * keep);
+        // Income base was locked earlier this year (last deferral year): re-lock.
+        if (age + 1 === effectiveIncomeStartAge) {
+          incomeBaseAtIncomeAge = incomeBase;
+          guaranteedAnnualIncome = Math.round(incomeBaseAtIncomeAge * payoutPercent / 100);
+        }
+      }
 
       // Calculate tax details (with SS taxation awareness)
       const strategyDeferralTaxInfo = computeTaxableIncomeWithSS({
