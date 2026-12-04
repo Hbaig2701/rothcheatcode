@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 
 type Theme = "light" | "dark";
 
@@ -10,10 +11,15 @@ interface ThemeContextType {
   toggleTheme: () => void;
 }
 
+// Light is the default for new users (Dec 2026). Accounts created before this
+// date had dark as the default, so if one of them never picked a theme in this
+// browser we keep them on dark (and save it, so later loads don't flash light).
+const LIGHT_DEFAULT_SINCE = "2026-12-03T00:00:00Z";
+
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("dark");
+  const [theme, setThemeState] = useState<Theme>("light");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -21,6 +27,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     if (stored === "light" || stored === "dark") {
       setThemeState(stored);
       document.documentElement.classList.toggle("dark", stored === "dark");
+    } else {
+      createClient()
+        .auth.getUser()
+        .then(({ data }) => {
+          const createdAt = data.user?.created_at;
+          if (createdAt && createdAt < LIGHT_DEFAULT_SINCE && !localStorage.getItem("theme")) {
+            setThemeState("dark");
+            localStorage.setItem("theme", "dark");
+            document.documentElement.classList.add("dark");
+          }
+        })
+        .catch(() => {});
     }
     setMounted(true);
   }, []);
