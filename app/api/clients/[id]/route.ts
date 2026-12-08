@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 import { clientFullPartialSchema } from "@/lib/validations/client";
-import { getVisibleUserIds } from "@/lib/auth/visibleUserIds";
+import { getVisibleUserIds, clientDeniedReason } from "@/lib/auth/visibleUserIds";
 import { withExactBirthDates } from "@/lib/calculations/utils/age";
 import { translateDbError } from "@/lib/utils/db-errors";
 
@@ -145,7 +145,8 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
   if (error) {
     if (error.code === "PGRST116") {
-      return NextResponse.json({ error: "Client not found" }, { status: 404 });
+      const denied = await clientDeniedReason(user.id, id, "edit");
+      return NextResponse.json({ error: denied.error }, { status: denied.status });
     }
     console.error("Error updating client:", error);
     const friendly = translateDbError(error);
@@ -180,15 +181,23 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
   // Scope: own clients, plus teammates' with delete_all_clients (Owner
   // always). Platform admins do NOT delete other advisors' clients here.
   const visibleUserIdsForDelete = await getVisibleUserIds(supabase, user.id, "delete");
-  const { error } = await supabase
+  const { data: deleted, error } = await supabase
     .from("clients")
     .delete()
     .eq("id", id)
-    .in("user_id", visibleUserIdsForDelete);
+    .in("user_id", visibleUserIdsForDelete)
+    .select("id");
 
   if (error) {
     console.error("Error deleting client:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  // A delete that matched no row used to return 204, so the UI dropped a
+  // client that was never deleted (it reappeared on refresh).
+  if (!deleted || deleted.length === 0) {
+    const denied = await clientDeniedReason(user.id, id, "delete");
+    return NextResponse.json({ error: denied.error }, { status: denied.status });
   }
 
   // Return 204 No Content on successful deletion

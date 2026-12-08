@@ -25,3 +25,29 @@ export async function getVisibleUserIds(
   const ctx = await getWorkspaceContext(viewerUserId);
   return accessibleUserIds(ctx, action);
 }
+
+/**
+ * Why an edit/delete/duplicate on a client found no row: the viewer can SEE
+ * the client (a teammate's) but lacks the permission → 403 with a reason;
+ * otherwise it simply isn't theirs → 404. Without this the UI said "Client
+ * not found" for a client that was right there on screen.
+ */
+export async function clientDeniedReason(
+  viewerUserId: string,
+  clientId: string,
+  verb: "edit" | "delete" | "duplicate",
+): Promise<{ status: 403 | 404; error: string }> {
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  const ctx = await getWorkspaceContext(viewerUserId);
+  const { data } = await createAdminClient()
+    .from("clients")
+    .select("id")
+    .eq("id", clientId)
+    .in("user_id", accessibleUserIds(ctx, "view"))
+    .maybeSingle();
+  if (!data) return { status: 404, error: "Client not found" };
+  return {
+    status: 403,
+    error: `You don't have permission to ${verb} a teammate's client. Ask your workspace owner to change your permissions.`,
+  };
+}

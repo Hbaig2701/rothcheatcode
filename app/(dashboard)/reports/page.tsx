@@ -94,7 +94,11 @@ export default function ReportsPage() {
     setDownloadingId(report.id);
     try {
       const response = await fetch(`/api/reports/${report.id}/download`);
-      if (!response.ok) throw new Error('Download failed');
+      if (!response.ok) {
+        // e.g. "Report downloads are turned off for your account…"
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || 'Failed to download report. Please try again.');
+      }
 
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
@@ -109,7 +113,7 @@ export default function ReportsPage() {
       // Success - no notification needed
     } catch (error) {
       console.error('Download error:', error);
-      alert('Failed to download report. Please try again.');
+      alert(error instanceof Error ? error.message : 'Failed to download report. Please try again.');
     } finally {
       setDownloadingId(null);
     }
@@ -121,14 +125,17 @@ export default function ReportsPage() {
 
     try {
       const response = await fetch(`/api/reports/${report.id}/download`);
-      if (!response.ok) throw new Error('Failed to load preview');
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || 'Failed to load preview. Try downloading instead.');
+      }
 
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       setPreviewUrl(url);
     } catch (error) {
       console.error('Preview error:', error);
-      alert('Failed to load preview. Try downloading instead.');
+      alert(error instanceof Error ? error.message : 'Failed to load preview. Try downloading instead.');
       setPreviewDialogOpen(false);
     } finally {
       setPreviewLoading(false);

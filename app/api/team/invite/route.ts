@@ -134,6 +134,9 @@ export async function POST(request: NextRequest) {
       .update({
         status: "pending",
         role: role || "user",
+        // A re-invited person starts from their new role's defaults, not
+        // whatever the Owner had switched on/off for them last time.
+        permissions: null,
         member_user_id: null,
         accepted_at: null,
         invited_at: new Date().toISOString(),

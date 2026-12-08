@@ -13,6 +13,7 @@
  * UI shows while the tool runs ("Looking up your client list…") so
  * advisors know something is happening during multi-second lookups.
  */
+import { getVisibleUserIds } from "@/lib/auth/visibleUserIds";
 import { withExactBirthDates } from "@/lib/calculations/utils/age";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { notifySlackNewTicket } from "@/lib/notifications/slack";
@@ -240,10 +241,14 @@ async function runGetMyClients(
   const baseSelect =
     "id, name, age, date_of_birth, date_of_birth_exact, filing_status, qualified_account_value, blueprint_type, conversion_type, updated_at";
 
+  // Explicit scope: the support-centre RLS lets platform admins read every
+  // advisor's clients, which would leak into their own assistant's list.
+  const visibleUserIds = await getVisibleUserIds(ctx.supabase, ctx.userId);
   const buildQuery = (filter: string | null) => {
     let q = ctx.supabase
       .from("clients")
       .select(baseSelect)
+      .in("user_id", visibleUserIds)
       .order("updated_at", { ascending: false })
       .limit(50);
     if (filter) q = q.ilike("name", `%${filter}%`);

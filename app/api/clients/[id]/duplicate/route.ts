@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
-import { getVisibleUserIds } from "@/lib/auth/visibleUserIds";
+import { getVisibleUserIds, clientDeniedReason } from "@/lib/auth/visibleUserIds";
 
 export async function POST(
   request: NextRequest,
@@ -29,7 +29,8 @@ export async function POST(
     .single();
 
   if (fetchError || !originalClient) {
-    return NextResponse.json({ error: "Client not found" }, { status: 404 });
+    const denied = await clientDeniedReason(user.id, id, "duplicate");
+    return NextResponse.json({ error: denied.error }, { status: denied.status });
   }
 
   const { id: _, user_id: __, created_at: ___, updated_at: ____, ...duplicateData } = originalClient;

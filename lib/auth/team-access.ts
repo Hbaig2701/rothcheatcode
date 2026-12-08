@@ -66,10 +66,10 @@ export async function getWorkspaceContext(userId: string): Promise<WorkspaceCont
         .eq("member_user_id", userId)
         .eq("status", "active")
         .maybeSingle<{ id: string; role: string; permissions?: unknown }>();
-    let { data: membership, error } = await query("id, role, permissions");
+    const first = await query("id, role, permissions");
     // Before the 20261208120000 migration adds the column: fall back to role
     // defaults rather than misreading the member as a solo account.
-    if (error) ({ data: membership } = await query("id, role"));
+    const membership = first.error ? (await query("id, role")).data : first.data;
     if (membership) {
       const role = normalizeMemberRole(membership.role);
       return {

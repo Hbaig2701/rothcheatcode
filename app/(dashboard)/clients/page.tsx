@@ -71,16 +71,20 @@ export default function ClientsPage() {
 
   const hasClients = clients && clients.length > 0;
 
-  const advisorOf = (c: unknown) => (c as { advisor_name?: string | null }).advisor_name ?? null;
+  const advisorNameOf = (c: unknown) => (c as { advisor_name?: string | null }).advisor_name ?? null;
   const advisorOptions = hasClients
-    ? [...new Set(clients.map(advisorOf).filter((n): n is string => !!n))].sort((a, b) => a.localeCompare(b))
+    ? [...new Map(
+        clients
+          .filter((c) => advisorNameOf(c))
+          .map((c) => [c.user_id, advisorNameOf(c) as string] as const),
+      ).entries()].sort((a, b) => a[1].localeCompare(b[1]))
     : [];
 
   // Filter clients by search (and advisor, on team workspaces)
   const filteredClients = hasClients
     ? clients.filter((c) =>
         c.name.toLowerCase().includes(search.toLowerCase()) &&
-        (advisorFilter === "all" || advisorOf(c) === advisorFilter)
+        (advisorFilter === "all" || c.user_id === advisorFilter)
       )
     : [];
 
@@ -142,8 +146,8 @@ export default function ClientsPage() {
               className="py-3 px-4 bg-bg-input border border-border-default rounded-[10px] text-sm text-foreground focus:outline-none focus:border-border-hover"
             >
               <option value="all">All advisors</option>
-              {advisorOptions.map((name) => (
-                <option key={name} value={name}>{name}</option>
+              {advisorOptions.map(([id, name]) => (
+                <option key={id} value={id}>{name}</option>
               ))}
             </select>
           )}
