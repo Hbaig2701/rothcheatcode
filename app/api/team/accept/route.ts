@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
   try {
     // Existing account for the invite email? profiles first, then auth users
     // (paged until empty — the API can cap perPage).
-    let existingUser: { id: string; last_sign_in_at: string | null } | null = null;
+    let existingUser: { id: string; last_sign_in_at: string | null; created_at: string | null } | null = null;
     const { data: existingProfile } = await admin
       .from("profiles")
       .select("id")
@@ -63,13 +63,13 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
     if (existingProfile) {
       const { data } = await admin.auth.admin.getUserById(existingProfile.id);
-      existingUser = { id: existingProfile.id, last_sign_in_at: data.user?.last_sign_in_at ?? null };
+      existingUser = { id: existingProfile.id, last_sign_in_at: data.user?.last_sign_in_at ?? null, created_at: data.user?.created_at ?? null };
     } else {
       for (let page = 1; page < 100 && !existingUser; page++) {
         const { data } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
         if (!data?.users?.length) break;
         const hit = data.users.find((u) => u.email?.toLowerCase() === invite.email.toLowerCase());
-        if (hit) existingUser = { id: hit.id, last_sign_in_at: hit.last_sign_in_at ?? null };
+        if (hit) existingUser = { id: hit.id, last_sign_in_at: hit.last_sign_in_at ?? null, created_at: hit.created_at ?? null };
       }
     }
 
@@ -83,10 +83,14 @@ export async function POST(request: NextRequest) {
         { status: 409 },
       );
     }
-    // Password: required unless the invitee is signed in as themselves (then
-    // optional — e.g. a brand-new member who arrived via the invite email's
-    // magic link chooses one here; an established user just joins).
-    const settingPassword = !signedInAsInvitee || (typeof password === "string" && password.length > 0);
+    // Password: optional only for an ESTABLISHED account signed in as itself.
+    // inviteUserByEmail creates the account with no password and the email
+    // link signs them in — an account created by this invite must choose one
+    // here or it can never sign in again.
+    const createdByInvite =
+      !!existingUser?.created_at && new Date(existingUser.created_at).getTime() >= invitedAt.getTime() - 60_000;
+    const settingPassword =
+      !signedInAsInvitee || createdByInvite || (typeof password === "string" && password.length > 0);
     if (settingPassword) {
       const problem = passwordProblem(password);
       if (problem) return NextResponse.json({ error: problem }, { status: 400 });

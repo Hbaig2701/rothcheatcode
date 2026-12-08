@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Loader2, Users } from 'lucide-react'
 
 interface InviteData {
-  invite: { id: string; email: string; role: string }
+  invite: { id: string; email: string; role: string; invited_at?: string }
   teamOwner: { email: string; companyName: string | null }
 }
 
@@ -50,9 +50,14 @@ export default function InvitePage() {
             process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
           )
           supabase.auth.getUser().then(({ data: u }) => {
-            setSignedInAsInvitee(
+            const isInvitee =
               !!u.user?.email && u.user.email.toLowerCase() === String(data.invite?.email ?? '').toLowerCase()
-            )
+            // An account created BY this invite (the email link signs it in
+            // with no password) must still choose one — mirrors /api/team/accept.
+            const createdByInvite =
+              isInvitee && !!u.user?.created_at && !!data.invite?.invited_at &&
+              new Date(u.user.created_at).getTime() >= new Date(data.invite.invited_at).getTime() - 60_000
+            setSignedInAsInvitee(isInvitee && !createdByInvite)
           })
         }
         setLoading(false)

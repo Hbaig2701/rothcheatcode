@@ -60,6 +60,7 @@ export async function GET(
       id: invite.id,
       email: invite.email,
       role: invite.role,
+      invited_at: invite.invited_at,
     },
     teamOwner: {
       email: maskEmail(owner?.email || ""),
