@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { getWorkspaceContext, accessibleUserIds } from '@/lib/auth/team-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,20 +22,30 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Fetch report metadata
-    const { data: report, error: fetchError } = await supabase
+    // Own reports, plus teammates' for the Owner and members who can see all
+    // team clients. Exports can be switched off per member.
+    const ctx = await getWorkspaceContext(user.id);
+    if (!ctx.permissions.export_reports) {
+      return NextResponse.json(
+        { error: 'Report downloads are turned off for your account. Ask your workspace owner to enable them.' },
+        { status: 403 }
+      );
+    }
+    const admin = createAdminClient();
+    const { data: report, error: fetchError } = await admin
       .from('report_history')
       .select('*')
       .eq('id', id)
-      .eq('user_id', user.id) // Ensure user owns this report
+      .in('user_id', accessibleUserIds(ctx, 'view'))
       .single();
 
     if (fetchError || !report) {
       return NextResponse.json({ error: 'Report not found' }, { status: 404 });
     }
 
-    // Download from storage
-    const { data: fileData, error: downloadError } = await supabase.storage
+    // Download from storage. Admin client: authorization is done above, and
+    // storage RLS only lets a user read files under their own folder.
+    const { data: fileData, error: downloadError } = await admin.storage
       .from('reports')
       .download(report.file_path);
 

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { stripe } from "@/lib/stripe";
-import { getEffectivePlan, getEffectiveOwnerId, getTeamAdminContext } from "@/lib/usage";
+import { getEffectivePlan, getEffectiveOwnerId } from "@/lib/usage";
+import { getWorkspaceContext } from "@/lib/auth/team-access";
 import { getPlanLimits } from "@/lib/config/plans";
 
 export async function GET() {
@@ -65,6 +66,8 @@ export async function GET() {
     }
   }
 
+  const workspace = await getWorkspaceContext(user.id);
+
   return NextResponse.json({
     plan,
     isGrandfathered,
@@ -74,9 +77,8 @@ export async function GET() {
     trialEnd,
     hasStripeSubscription: !!profile?.stripe_customer_id,
     isTeamMember: !!profile?.team_owner_id,
-    teamMemberRole: profile?.team_owner_id
-      ? (await getTeamAdminContext(user.id))?.role ?? "user"
-      : null,
+    teamMemberRole: profile?.team_owner_id ? workspace.role : null,
+    canManageTeam: workspace.role === "owner" || workspace.permissions.manage_team,
     usage: {
       scenarioRuns: usage?.scenario_runs ?? 0,
       pdfExports: usage?.pdf_exports ?? 0,

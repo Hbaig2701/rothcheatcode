@@ -127,3 +127,25 @@ export async function countClientsUsingCustomProduct(userId: string, productId: 
   if (error) throw new Error(`countClientsUsingCustomProduct: ${error.message}`);
   return count ?? 0;
 }
+
+/**
+ * Load the custom product a CLIENT uses, as that client's advisor. Callers
+ * must already have authorized access to the client (it was read through the
+ * viewer's workspace scope). The service-role read is needed because RLS on
+ * custom_products is owner-only, so a teammate viewing the client would
+ * otherwise get null and silently run the system preset instead.
+ */
+export async function getClientCustomProduct(
+  clientOwnerId: string,
+  productId: string,
+): Promise<CustomProductRow | null> {
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  const { data, error } = await createAdminClient()
+    .from("custom_products")
+    .select("*")
+    .eq("user_id", clientOwnerId)
+    .eq("id", productId)
+    .maybeSingle();
+  if (error) throw new Error(`getClientCustomProduct: ${error.message}`);
+  return (data as CustomProductRow | null) ?? null;
+}

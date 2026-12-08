@@ -15,7 +15,7 @@ import type { SimulationResult, YearlyResult } from '@/lib/calculations';
 import type { GIMetrics } from '@/lib/calculations/guaranteed-income/types';
 import { isGuaranteedIncomeProduct, isGrowthProduct, type FormulaType } from '@/lib/config/products';
 import { checkUsageLimit, incrementUsage } from '@/lib/usage';
-import { getCustomProduct } from '@/lib/products/repository';
+import { getClientCustomProduct } from '@/lib/products/repository';
 import { fundConvTaxFromIraIfShort } from '@/lib/calculations/utils/tax-funding';
 import { getVisibleUserIds } from '@/lib/auth/visibleUserIds';
 import { withExactBirthDates } from '@/lib/calculations/utils/age';
@@ -319,6 +319,8 @@ function combineRothAndAum(roth: YearlyResult[], aum: YearlyResult[]): YearlyRes
 
 function simulationToProjection(
   clientId: string,
+  // The CLIENT's advisor (clients.user_id), not the viewer: the cache is
+  // shared by everyone on the team who can see the client.
   userId: string,
   client: Client,
   result: SimulationResult,
@@ -527,7 +529,7 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Scope by ownership (viewer + team_owner). Admins do NOT pull other
+    // Scope by workspace access (lib/auth/team-access.ts). Platform admins do NOT pull other
     // advisors' projections through this route — same Sharon-Veasie reason.
     const visibleUserIds = await getVisibleUserIds(supabase, user.id);
     const { data: client, error: clientError } = await supabase
@@ -553,7 +555,7 @@ export async function GET(
     // bonus %, surrender schedule, etc.).
     const typedClient = withResolvedStateTaxRate(withExactBirthDates(client as Client));
     const customProduct = typedClient.custom_product_id
-      ? await getCustomProduct(typedClient.user_id, typedClient.custom_product_id)
+      ? await getClientCustomProduct(typedClient.user_id, typedClient.custom_product_id)
       : null;
 
     const inputHash = generateInputHash(typedClient, customProduct);
@@ -649,7 +651,7 @@ export async function GET(
       // there's no held-back balance. Runs on the combined (post-AUM) formula.
       applyHeldBackResidualToStrategy(typedClient, finalResult);
       applyQlacToResult(typedClient, finalResult);
-      projectionInsert = simulationToProjection(clientId, user.id, typedClient, finalResult, inputHash, giMetrics, aumYears);
+      projectionInsert = simulationToProjection(clientId, typedClient.user_id, typedClient, finalResult, inputHash, giMetrics, aumYears);
     } else if (isGrowthProduct(formulaType)) {
       let splitResult = runGrowthSimulation(rothSimInput);
       splitResult = fundConvTaxFromIraIfShort(clientForSim, rothSideClient, customProduct, runGrowthSimulation, splitResult);
@@ -668,7 +670,7 @@ export async function GET(
       // there's no held-back balance. Runs on the combined (post-AUM) formula.
       applyHeldBackResidualToStrategy(typedClient, finalResult);
       applyQlacToResult(typedClient, finalResult);
-      projectionInsert = simulationToProjection(clientId, user.id, typedClient, finalResult, inputHash, undefined, aumYears);
+      projectionInsert = simulationToProjection(clientId, typedClient.user_id, typedClient, finalResult, inputHash, undefined, aumYears);
     } else {
       let splitResult = runSimulation(rothSimInput);
       splitResult = fundConvTaxFromIraIfShort(clientForSim, rothSideClient, customProduct, runSimulation, splitResult);
@@ -687,7 +689,7 @@ export async function GET(
       // there's no held-back balance. Runs on the combined (post-AUM) formula.
       applyHeldBackResidualToStrategy(typedClient, finalResult);
       applyQlacToResult(typedClient, finalResult);
-      projectionInsert = simulationToProjection(clientId, user.id, typedClient, finalResult, inputHash, undefined, aumYears);
+      projectionInsert = simulationToProjection(clientId, typedClient.user_id, typedClient, finalResult, inputHash, undefined, aumYears);
     }
 
     const { data: newProjection, error: insertError } = await supabase
@@ -757,7 +759,7 @@ export async function POST(
     // the GET handler. Team members would otherwise lose the configured
     // carrier values and silently get system defaults.
     const customProduct = typedClient.custom_product_id
-      ? await getCustomProduct(typedClient.user_id, typedClient.custom_product_id)
+      ? await getClientCustomProduct(typedClient.user_id, typedClient.custom_product_id)
       : null;
 
     const inputHash = generateInputHash(typedClient, customProduct);
@@ -813,7 +815,7 @@ export async function POST(
       // there's no held-back balance. Runs on the combined (post-AUM) formula.
       applyHeldBackResidualToStrategy(typedClient, finalResult);
       applyQlacToResult(typedClient, finalResult);
-      projectionInsert = simulationToProjection(clientId, user.id, typedClient, finalResult, inputHash, giMetrics, aumYears);
+      projectionInsert = simulationToProjection(clientId, typedClient.user_id, typedClient, finalResult, inputHash, giMetrics, aumYears);
     } else if (isGrowthProduct(formulaType)) {
       let splitResult = runGrowthSimulation(rothSimInput);
       splitResult = fundConvTaxFromIraIfShort(clientForSim, rothSideClient, customProduct, runGrowthSimulation, splitResult);
@@ -832,7 +834,7 @@ export async function POST(
       // there's no held-back balance. Runs on the combined (post-AUM) formula.
       applyHeldBackResidualToStrategy(typedClient, finalResult);
       applyQlacToResult(typedClient, finalResult);
-      projectionInsert = simulationToProjection(clientId, user.id, typedClient, finalResult, inputHash, undefined, aumYears);
+      projectionInsert = simulationToProjection(clientId, typedClient.user_id, typedClient, finalResult, inputHash, undefined, aumYears);
     } else {
       let splitResult = runSimulation(rothSimInput);
       splitResult = fundConvTaxFromIraIfShort(clientForSim, rothSideClient, customProduct, runSimulation, splitResult);
@@ -851,7 +853,7 @@ export async function POST(
       // there's no held-back balance. Runs on the combined (post-AUM) formula.
       applyHeldBackResidualToStrategy(typedClient, finalResult);
       applyQlacToResult(typedClient, finalResult);
-      projectionInsert = simulationToProjection(clientId, user.id, typedClient, finalResult, inputHash, undefined, aumYears);
+      projectionInsert = simulationToProjection(clientId, typedClient.user_id, typedClient, finalResult, inputHash, undefined, aumYears);
     }
 
     const { data: newProjection, error: insertError } = await supabase

@@ -16,10 +16,9 @@ export async function POST(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Allow the owner OR a team member of the owner. RLS already grants team
-  // members SELECT/UPDATE/DELETE on the owner's clients, so blocking just the
-  // duplicate route was inconsistent — they could view and edit but not clone.
-  const visibleUserIds = await getVisibleUserIds(supabase, user.id);
+  // Duplicating adds a scenario to the client's owner, so it needs edit
+  // access: own clients, or teammates' with edit_all_clients (Owner always).
+  const visibleUserIds = await getVisibleUserIds(supabase, user.id, "edit");
 
   // Fetch the original client (scoped to ownership + team_owner)
   const { data: originalClient, error: fetchError } = await supabase
@@ -49,10 +48,8 @@ export async function POST(
 
   const oldScenarioName = extractScenarioName(originalClient.federal_bracket) || originalClient.product_name;
 
-  // The clone's owner is whoever the original belonged to. That keeps the
-  // clone visible to the same team (owner + team_members) instead of being
-  // privately attributed to the cloner — otherwise a team member's "Plus
-  // copy" of Tom Martin would silently disappear from the owner's view.
+  // The clone's owner is whoever the original belonged to, so it stays a
+  // scenario of the same advisor's client (scenarios group by advisor+name).
   // We use the admin client for the actual insert because RLS's INSERT
   // policy is `user_id = auth.uid()` and a team member can't insert a row
   // attributed to the owner without it. We've already authorized the action

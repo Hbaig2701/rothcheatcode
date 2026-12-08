@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getTeamAdminContext } from "@/lib/usage";
+import { getWorkspaceContext, resolvePermissions, getAdvisorNames } from "@/lib/auth/team-access";
 
 export async function GET() {
   const supabase = await createClient();
@@ -13,11 +14,17 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Determine whose team to show: own team or owner's team (if admin member)
+  // Whose team to show: the Owner's own, or their owner's for members who
+  // manage the team. Anyone else gets nothing.
   let teamOwnerId = user.id;
   const adminCtx = await getTeamAdminContext(user.id);
   if (adminCtx) {
     teamOwnerId = adminCtx.teamOwnerId;
+  } else {
+    const ctx = await getWorkspaceContext(user.id);
+    if (ctx.role !== "owner") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
   }
 
   const admin = createAdminClient();
@@ -32,5 +39,19 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json(members ?? []);
+  const names = await getAdvisorNames([
+    teamOwnerId,
+    ...(members ?? []).map((m) => m.member_user_id).filter(Boolean),
+  ] as string[]);
+
+  return NextResponse.json({
+    viewerIsOwner: teamOwnerId === user.id,
+    owner: { user_id: teamOwnerId, name: names.get(teamOwnerId) ?? null },
+    members: (members ?? []).map((m) => ({
+      ...m,
+      name: m.member_user_id ? names.get(m.member_user_id) ?? null : null,
+      customized: !!m.permissions && Object.keys(m.permissions).length > 0,
+      permissions: resolvePermissions(m.role, m.permissions),
+    })),
+  });
 }

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPlanLimits, type PlanId } from "@/lib/config/plans";
 import { getTeamAdminContext } from "@/lib/usage";
+import { getWorkspaceContext } from "@/lib/auth/team-access";
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -49,6 +50,23 @@ export async function POST(request: NextRequest) {
   const adminCtx = await getTeamAdminContext(user.id);
   if (adminCtx) {
     teamOwnerId = adminCtx.teamOwnerId;
+  } else {
+    // Not a team manager: only an Owner (or solo account) may invite.
+    const ctx = await getWorkspaceContext(user.id);
+    if (ctx.role !== "owner") {
+      return NextResponse.json(
+        { error: "You don't have permission to invite team members" },
+        { status: 403 }
+      );
+    }
+  }
+
+  // Members who manage the team can invite Users; only the Owner adds Admins.
+  if (adminCtx && role === "admin") {
+    return NextResponse.json(
+      { error: "Only the workspace owner can invite Admins" },
+      { status: 403 }
+    );
   }
 
   const admin = createAdminClient();

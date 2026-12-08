@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getTeamAdminContext } from "@/lib/usage";
+import { getWorkspaceContext } from "@/lib/auth/team-access";
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -19,12 +19,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid parameters" }, { status: 400 });
   }
 
-  // Determine the team owner: either this user or their team owner (if admin)
-  let teamOwnerId = user.id;
-  const adminCtx = await getTeamAdminContext(user.id);
-  if (adminCtx) {
-    teamOwnerId = adminCtx.teamOwnerId;
+  // Only the workspace Owner changes roles (and permissions).
+  const ctx = await getWorkspaceContext(user.id);
+  if (ctx.role !== "owner") {
+    return NextResponse.json(
+      { error: "Only the workspace owner can change roles" },
+      { status: 403 }
+    );
   }
+  const teamOwnerId = user.id;
 
   const admin = createAdminClient();
 
@@ -40,17 +43,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Member not found" }, { status: 404 });
   }
 
-  // Admin team members cannot change the owner's role
-  if (adminCtx && member.member_user_id === teamOwnerId) {
-    return NextResponse.json(
-      { error: "You cannot change the account owner's role" },
-      { status: 403 }
-    );
-  }
-
   const { error } = await admin
     .from("team_members")
-    .update({ role })
+    .update({ role, permissions: null }) // new role starts from its defaults
     .eq("id", memberId)
     .eq("team_owner_id", teamOwnerId);
 

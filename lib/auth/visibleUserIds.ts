@@ -1,9 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getWorkspaceContext, accessibleUserIds, type ClientAction } from "@/lib/auth/team-access";
 
 /**
- * The set of user_ids whose clients (and projections) the viewer is entitled
- * to read/write through `/api/clients/...` endpoints. Always includes the
- * viewer themself; if they're a team member, also includes the team owner.
+ * The set of user_ids whose clients (and projections) the viewer may act on
+ * through `/api/clients/...` endpoints. Always includes the viewer themself.
+ *
+ *   Owner           — every active member of their workspace.
+ *   Admin / User    — teammates too only if their permissions allow the
+ *                     action (see lib/auth/team-access.ts).
  *
  * NOT used for admin support-centre lookups — those bypass this and rely on
  * the dedicated "Admins can view all clients" RLS policy directly. Mixing
@@ -11,18 +15,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * advisors' clients on their own dashboard).
  */
 export async function getVisibleUserIds(
+  // Kept for call-site compatibility; team rows are read with the admin client
+  // because RLS doesn't let a member list their teammates.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  supabase: SupabaseClient<any, "public", any>,
+  _supabase: SupabaseClient<any, "public", any>,
   viewerUserId: string,
+  action: ClientAction = "view",
 ): Promise<string[]> {
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("team_owner_id")
-    .eq("id", viewerUserId)
-    .single();
-  const ids = [viewerUserId];
-  if (profile?.team_owner_id && profile.team_owner_id !== viewerUserId) {
-    ids.push(profile.team_owner_id as string);
-  }
-  return ids;
+  const ctx = await getWorkspaceContext(viewerUserId);
+  return accessibleUserIds(ctx, action);
 }

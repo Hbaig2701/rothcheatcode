@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getTeamAdminContext } from "@/lib/usage";
+import { getWorkspaceContext } from "@/lib/auth/team-access";
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -27,6 +28,14 @@ export async function POST(request: NextRequest) {
   const adminCtx = await getTeamAdminContext(user.id);
   if (adminCtx) {
     teamOwnerId = adminCtx.teamOwnerId;
+  } else {
+    const ctx = await getWorkspaceContext(user.id);
+    if (ctx.role !== "owner") {
+      return NextResponse.json(
+        { error: "You don't have permission to remove team members" },
+        { status: 403 }
+      );
+    }
   }
 
   const admin = createAdminClient();
@@ -34,7 +43,7 @@ export async function POST(request: NextRequest) {
   // Verify this member belongs to the team
   const { data: member } = await admin
     .from("team_members")
-    .select("id, member_user_id, team_owner_id")
+    .select("id, member_user_id, team_owner_id, role")
     .eq("id", memberId)
     .eq("team_owner_id", teamOwnerId)
     .single();
@@ -48,6 +57,14 @@ export async function POST(request: NextRequest) {
   if (adminCtx && member.member_user_id === teamOwnerId) {
     return NextResponse.json(
       { error: "You cannot remove the account owner" },
+      { status: 403 }
+    );
+  }
+
+  // Members who manage the team remove Users only; Admins are the Owner's call.
+  if (adminCtx && member.role === "admin") {
+    return NextResponse.json(
+      { error: "Only the workspace owner can remove Admins" },
       { status: 403 }
     );
   }

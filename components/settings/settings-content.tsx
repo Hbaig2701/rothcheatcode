@@ -55,7 +55,7 @@ export function SettingsContent({ user }: { user: User }) {
   const { data: settings, isLoading, error } = useUserSettings();
   const [plan, setPlan] = useState<string | null>(null);
   const [isTeamMember, setIsTeamMember] = useState(false);
-  const [teamMemberRole, setTeamMemberRole] = useState<string | null>(null);
+  const [canManageTeam, setCanManageTeam] = useState(false);
 
   useEffect(() => {
     fetch("/api/billing/usage")
@@ -63,7 +63,7 @@ export function SettingsContent({ user }: { user: User }) {
       .then((data) => {
         setPlan(data.plan);
         setIsTeamMember(data.isTeamMember);
-        setTeamMemberRole(data.teamMemberRole);
+        setCanManageTeam(!!data.canManageTeam);
       })
       .catch(() => {});
   }, []);
@@ -96,7 +96,7 @@ export function SettingsContent({ user }: { user: User }) {
   }
 
   // Show Team tab for plan owners and admin team members
-  const showTeamTab = plan && (!isTeamMember || teamMemberRole === "admin");
+  const showTeamTab = plan && (!isTeamMember || canManageTeam);
   const tabs = showTeamTab ? [...BASE_TABS, TEAM_TAB] : BASE_TABS;
 
   return (
@@ -153,7 +153,7 @@ export function SettingsContent({ user }: { user: User }) {
             </TabsContent>
             {showTeamTab && (
               <TabsContent value="team" className="mt-0">
-                <TeamTab plan={plan!} isTeamAdmin={isTeamMember && teamMemberRole === "admin"} />
+                <TeamTab plan={plan!} isTeamAdmin={isTeamMember && canManageTeam} />
               </TabsContent>
             )}
           </div>

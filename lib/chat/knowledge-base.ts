@@ -95,7 +95,15 @@ ${GENERATED_UI_MAP}
 - My Columns
 - Appearance
 - Billing
-- Team (only visible to plan owners + admins)
+- Team (only visible to the workspace Owner and members allowed to manage the team)
+
+**Team roles** (Settings → Team, and the "Team" page in the left nav):
+- **Owner**: the account holder. Sees, edits and deletes every client and report in the workspace, and is the only one who can add Admins, change roles, or change anyone's permissions.
+- **Admin**: by default sees and manages every teammate's clients and reports, sees the Team page, and can invite/remove Users.
+- **User**: by default sees ONLY the clients and reports they created themselves (not teammates', not the Owner's).
+- Everyone always has full control of their own clients. The Owner can fine-tune each person with the "Permissions" button next to their name: See all team clients, Edit team clients, Delete team clients, Export reports, Invite and remove Users.
+- **Team page** (\`/team\`, Owner + anyone with "See all team clients"): Advisors tab (clients, reports, last report, last active per advisor), Clients tab (filter by advisor/product/name; reassign a client to another advisor), Reports tab (filter by advisor, client, report type, product and date range; download).
+- A client that uses a custom product from one advisor's library can't be reassigned yet; switch it to a standard product first.
 
 **Support page** (\`/support\`):
 - Page heading: "Support"

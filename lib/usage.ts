@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPlanLimits, type PlanId } from "@/lib/config/plans";
+import { getWorkspaceContext } from "@/lib/auth/team-access";
 
 interface PlanInfo {
   plan: PlanId;
@@ -71,36 +72,18 @@ export interface UsageCheckResult {
 }
 
 /**
- * For admin team members, returns their team_owner_id and role.
- * Returns null if the user is not a team member or not an admin.
+ * For team members who may manage the team (role Admin by default, or any
+ * member the Owner gave "Invite and remove Users"), returns their team owner
+ * and role. Returns null for Owners/solo accounts (callers then act on their
+ * own team) and for members without that permission.
  */
 export async function getTeamAdminContext(userId: string): Promise<{
   teamOwnerId: string;
   role: string;
 } | null> {
-  const admin = createAdminClient();
-
-  // Check if user is a team member
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("team_owner_id")
-    .eq("id", userId)
-    .single();
-
-  if (!profile?.team_owner_id) return null;
-
-  // Check their role in team_members
-  const { data: membership } = await admin
-    .from("team_members")
-    .select("role")
-    .eq("team_owner_id", profile.team_owner_id)
-    .eq("member_user_id", userId)
-    .eq("status", "active")
-    .single();
-
-  if (!membership || membership.role !== "admin") return null;
-
-  return { teamOwnerId: profile.team_owner_id, role: membership.role };
+  const ctx = await getWorkspaceContext(userId);
+  if (ctx.role === "owner" || !ctx.permissions.manage_team) return null;
+  return { teamOwnerId: ctx.ownerId, role: ctx.role };
 }
 
 /**

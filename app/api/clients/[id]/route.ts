@@ -17,7 +17,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Scope to (viewer, team_owner). Admins do NOT get broader read here —
+  // Scope to the viewer's workspace access (lib/auth/team-access.ts).
+  // Platform admins do NOT get broader read here —
   // the support-centre admin RLS is a separate path; mixing them was the
   // Sharon Veasie leak.
   const visibleUserIds = await getVisibleUserIds(supabase, user.id);
@@ -130,11 +131,10 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     delete (updatePayload as any).federal_bracket;
   }
 
-  // Update client and set updated_at timestamp.
-  // Same visibility scope as GET: viewer + team_owner only. Admins do NOT
-  // edit other advisors' clients via this route (a separate admin tool would
-  // be needed if that's ever required).
-  const visibleUserIdsForUpdate = await getVisibleUserIds(supabase, user.id);
+  // Update client and set updated_at timestamp. Scope: the viewer's own
+  // clients, plus teammates' if they hold edit_all_clients (Owner always).
+  // Platform admins do NOT edit other advisors' clients via this route.
+  const visibleUserIdsForUpdate = await getVisibleUserIds(supabase, user.id, "edit");
   const { data, error } = await supabase
     .from("clients")
     .update(updatePayload)
@@ -177,9 +177,9 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Same visibility scope as GET/PUT: viewer + team_owner only. Admins do
-  // NOT delete other advisors' clients via this route.
-  const visibleUserIdsForDelete = await getVisibleUserIds(supabase, user.id);
+  // Scope: own clients, plus teammates' with delete_all_clients (Owner
+  // always). Platform admins do NOT delete other advisors' clients here.
+  const visibleUserIdsForDelete = await getVisibleUserIds(supabase, user.id, "delete");
   const { error } = await supabase
     .from("clients")
     .delete()

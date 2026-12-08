@@ -11,6 +11,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { getWorkspaceContext } from '@/lib/auth/team-access';
 import puppeteer from "puppeteer-core";
 import chromium from "@sparticuz/chromium";
 import Handlebars from "handlebars";
@@ -88,6 +89,15 @@ export async function POST(request: NextRequest) {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // Workspace permission: the Owner can turn off report exports per member.
+    const exportCtx = await getWorkspaceContext(user.id);
+    if (!exportCtx.permissions.export_reports) {
+      return NextResponse.json(
+        { error: 'Report exports are turned off for your account. Ask your workspace owner to enable them.' },
+        { status: 403 }
+      );
     }
 
     // PDF exports share the same usage bucket as the standard report PDF.

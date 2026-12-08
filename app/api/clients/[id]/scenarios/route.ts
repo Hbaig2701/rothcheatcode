@@ -26,7 +26,7 @@ export async function GET(
   // First, find the original client's name (scoped to ownership)
   const { data: originalClient, error: originalError } = await supabase
     .from("clients")
-    .select("name")
+    .select("name, user_id")
     .eq("id", id)
     .in("user_id", visibleUserIds)
     .single();
@@ -35,14 +35,13 @@ export async function GET(
     return NextResponse.json({ error: "Client not found" }, { status: 404 });
   }
 
-  // Get all scenarios for the exact same customer name across the visible
-  // owners (so a team member on the owner's client sees the team's variants,
-  // not just their own).
+  // Scenarios = the same advisor's clients with the exact same name (two
+  // advisors' "John Smith" are different people).
   const clientsResult = await supabase
     .from("clients")
     .select("*")
     .eq("name", originalClient.name)
-    .in("user_id", visibleUserIds)
+    .eq("user_id", originalClient.user_id)
     .order("created_at", { ascending: true });
 
   if (clientsResult.error) {

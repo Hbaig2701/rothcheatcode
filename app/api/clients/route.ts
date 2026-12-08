@@ -7,6 +7,8 @@ import { translateDbError } from "@/lib/utils/db-errors";
 import { withExactBirthDates } from "@/lib/calculations/utils/age";
 import { fetchLatestProjections, fetchFinalIraBasis, DELTA_COLUMNS, type DeltaProjectionRow } from "@/lib/projections/latest";
 import { heirTaxableIra } from "@/lib/calculations/utils/heir-tax";
+import { getVisibleUserIds } from "@/lib/auth/visibleUserIds";
+import { getAdvisorNames } from "@/lib/auth/team-access";
 
 // GET /api/clients - List all clients for the authenticated user
 export async function GET(request: NextRequest) {
@@ -19,19 +21,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Resolve the set of user_ids whose clients this viewer should see:
-  //   - their own clients, always
-  //   - their team owner's clients, if they're a team member
-  // Explicit filter is required because the support-centre admin RLS lets
-  // admins SELECT every client — without this, an admin's own dashboard
-  // would surface every advisor's clients (the Sharon Veasie bug).
-  const { data: viewerProfile } = await supabase
-    .from("profiles")
-    .select("team_owner_id")
-    .eq("id", user.id)
-    .single();
-  const visibleUserIds = [user.id];
-  if (viewerProfile?.team_owner_id) visibleUserIds.push(viewerProfile.team_owner_id);
+  // The user_ids whose clients this viewer may see (own, plus teammates' for
+  // the Owner and members with view_all_clients). Explicit filter is required
+  // because the support-centre admin RLS lets platform admins SELECT every
+  // client — without it an admin's own dashboard would surface every
+  // advisor's clients (the Sharon Veasie bug).
+  const visibleUserIds = await getVisibleUserIds(supabase, user.id);
 
   // Fetch clients and latest projections in parallel
   const [clientsResult, latestProjections] = await Promise.all([
@@ -57,9 +52,12 @@ export async function GET(request: NextRequest) {
   // Count rows per name BEFORE dedup so we can surface a scenario count
   // on the list/grid views. (Duplicates with the same name are treated as
   // sibling scenarios — see app/api/clients/[id]/scenarios/route.ts.)
+  // Scenarios group by advisor + name: an Owner sees every teammate's
+  // clients, and two advisors' "John Smith" are different people.
+  const groupKey = (c: { user_id: string; name: string }) => `${c.user_id}\u0000${c.name}`;
   const scenarioCountByName = new Map<string, number>();
   for (const c of clientsResult.data ?? []) {
-    scenarioCountByName.set(c.name, (scenarioCountByName.get(c.name) ?? 0) + 1);
+    scenarioCountByName.set(groupKey(c), (scenarioCountByName.get(groupKey(c)) ?? 0) + 1);
   }
 
   let clients = clientsResult.data ?? [];
@@ -73,8 +71,8 @@ export async function GET(request: NextRequest) {
     );
     const uniqueMap = new Map();
     for (const c of oldestFirst) {
-      if (!uniqueMap.has(c.name)) {
-        uniqueMap.set(c.name, c);
+      if (!uniqueMap.has(groupKey(c))) {
+        uniqueMap.set(groupKey(c), c);
       }
     }
     // Re-sort back to newest-first based on original creation date
@@ -128,6 +126,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const advisorNames = visibleUserIds.length > 1 ? await getAdvisorNames(visibleUserIds) : null;
+
 // Helper to filter out legacy federal_bracket values (e.g., "auto", "22", "24")
 const extractScenarioName = (val: any) => {
   if (!val || typeof val !== "string") return null;
@@ -139,7 +139,9 @@ const extractScenarioName = (val: any) => {
     ...withExactBirthDates(c),
     scenario_name: extractScenarioName(c.federal_bracket),
     delta: deltaMap.get(c.id) ?? null,
-    scenario_count: scenarioCountByName.get(c.name) ?? 1,
+    scenario_count: scenarioCountByName.get(groupKey(c)) ?? 1,
+    // Shown on team workspaces so the Owner/Admins can tell whose client it is.
+    advisor_name: advisorNames ? advisorNames.get(c.user_id) ?? null : null,
   }));
 
   return NextResponse.json(clientsWithDelta);

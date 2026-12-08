@@ -22,6 +22,9 @@ export default function ClientsPage() {
   const { data: clients, isLoading, isError, error } = useClients();
   const deleteClient = useDeleteClient();
   const [search, setSearch] = useState("");
+  // Team workspaces: the Owner/Admins see every advisor's clients, tagged with
+  // advisor_name by /api/clients. "all" = everyone.
+  const [advisorFilter, setAdvisorFilter] = useState("all");
   const [intakeModalOpen, setIntakeModalOpen] = useState(false);
   // View preference is per-browser. Default to grid; load saved choice on mount
   // (deferred so the initial server render doesn't try to read localStorage).
@@ -68,10 +71,16 @@ export default function ClientsPage() {
 
   const hasClients = clients && clients.length > 0;
 
-  // Filter clients by search
+  const advisorOf = (c: unknown) => (c as { advisor_name?: string | null }).advisor_name ?? null;
+  const advisorOptions = hasClients
+    ? [...new Set(clients.map(advisorOf).filter((n): n is string => !!n))].sort((a, b) => a.localeCompare(b))
+    : [];
+
+  // Filter clients by search (and advisor, on team workspaces)
   const filteredClients = hasClients
     ? clients.filter((c) =>
-        c.name.toLowerCase().includes(search.toLowerCase())
+        c.name.toLowerCase().includes(search.toLowerCase()) &&
+        (advisorFilter === "all" || advisorOf(c) === advisorFilter)
       )
     : [];
 
@@ -125,6 +134,19 @@ export default function ClientsPage() {
               className="w-full pl-11 pr-4 py-3 bg-bg-input border border-border-default rounded-[10px] text-base text-foreground placeholder:text-text-dim focus:outline-none focus:border-border-hover transition-colors"
             />
           </div>
+          {advisorOptions.length > 1 && (
+            <select
+              value={advisorFilter}
+              onChange={(e) => setAdvisorFilter(e.target.value)}
+              aria-label="Filter by advisor"
+              className="py-3 px-4 bg-bg-input border border-border-default rounded-[10px] text-sm text-foreground focus:outline-none focus:border-border-hover"
+            >
+              <option value="all">All advisors</option>
+              {advisorOptions.map((name) => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+            </select>
+          )}
           {/* Grid / List toggle. Selection is persisted to localStorage so
               advisors who prefer the dense list view get it on every visit. */}
           <div className="inline-flex rounded-[10px] border border-border-default bg-bg-input p-0.5 shrink-0">

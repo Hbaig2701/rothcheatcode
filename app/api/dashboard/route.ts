@@ -40,8 +40,9 @@ export async function GET() {
   const limits = getPlanLimits(plan);
   const now = new Date().toISOString();
 
-  // Same scoping as /api/clients — admins do NOT see other advisors'
-  // dashboard data; team members see their own + the team_owner's. Without
+  // Same scoping as /api/clients — platform admins do NOT see other
+  // advisors' dashboard data; on a team, the Owner (and members with "See all
+  // team clients") see every teammate's, everyone else only their own. Without
   // this filter, the support-centre admin RLS leaks every client/projection
   // into every admin's home dashboard.
   const visibleUserIds = await getVisibleUserIds(supabase, user.id);

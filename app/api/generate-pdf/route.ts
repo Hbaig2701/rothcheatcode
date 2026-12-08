@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getWorkspaceContext } from '@/lib/auth/team-access';
 import { splitStartingIra } from '@/lib/calculations/utils/ira-split';
 import puppeteer from 'puppeteer-core';
 import chromium from '@sparticuz/chromium';
@@ -20,7 +21,7 @@ import { getStandardDeduction, getSeniorBonusDeduction } from '@/lib/data/standa
 import { getClientRMDStartAge } from '@/lib/calculations/utils/age';
 import { getBracketCeiling } from '@/lib/data/federal-brackets-2026';
 import { getTaxExemptIncomeForYear } from '@/lib/calculations/utils/income';
-import { getCustomProduct } from '@/lib/products/repository';
+import { getClientCustomProduct } from '@/lib/products/repository';
 import { getEffectiveGrowthRiderFee, getEffectiveGIData, getEffectiveAnniversaryBonus } from '@/lib/calculations/resolvers/product-resolver';
 import type { CustomProductRow } from '@/lib/products/types';
 import { finalIraBasis, heirTaxableIra, iraBasisShare } from "@/lib/calculations/utils/heir-tax";
@@ -1866,6 +1867,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    // Workspace permission: the Owner can turn off report exports per member.
+    const exportCtx = await getWorkspaceContext(user.id);
+    if (!exportCtx.permissions.export_reports) {
+      return NextResponse.json(
+        { error: 'Report exports are turned off for your account. Ask your workspace owner to enable them.' },
+        { status: 403 }
+      );
+    }
+
     // Check PDF export limit
     const usageCheck = await checkUsageLimit(user.id, 'pdf_exports');
     if (!usageCheck.allowed) {
@@ -1903,6 +1913,9 @@ export async function POST(request: NextRequest) {
     //   - future code that re-reads from the DB by client.id from leaking
     //   - accidental cross-tenant exports via UI bug or copied URL
     // Scope mirrors the rest of the client-detail endpoints.
+    // The client's advisor — custom products are read as them (a teammate's
+    // client may use that teammate's product).
+    let clientOwnerId = user.id;
     if (reportData.client?.id) {
       const visibleUserIdsForReport = await getVisibleUserIds(supabase, user.id);
       const { data: authorizedClient } = await supabase
@@ -1917,6 +1930,7 @@ export async function POST(request: NextRequest) {
           { status: 403 }
         );
       }
+      clientOwnerId = authorizedClient.user_id as string;
     }
 
     // Fetch user settings for branding
@@ -1998,7 +2012,7 @@ export async function POST(request: NextRequest) {
     // rider fee even when the advisor configured a different value.
     const customProductId = reportData.client.custom_product_id as string | null | undefined;
     const customProduct = customProductId
-      ? await getCustomProduct(user.id, customProductId)
+      ? await getClientCustomProduct(clientOwnerId, customProductId)
       : null;
     reportData.customProduct = customProduct;
 

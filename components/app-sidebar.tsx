@@ -10,7 +10,8 @@ import {
   SidebarSeparator,
 } from '@/components/ui/sidebar'
 import { LogoutButton } from '@/components/logout-button'
-import { LayoutDashboard, Users, Settings, FileText, Video, Mic, Bell, LifeBuoy, Gift } from 'lucide-react'
+import { LayoutDashboard, Users, Settings, FileText, Video, Mic, Bell, LifeBuoy, Gift, UsersRound } from 'lucide-react'
+import { getWorkspaceContext, canViewTeam } from '@/lib/auth/team-access'
 import { createClient } from '@/lib/supabase/server'
 
 const navItems = [
@@ -36,6 +37,12 @@ export async function AppSidebar({ user, displayName, userRole: _userRole }: { u
     .eq('is_read', false)
     .in('type', ['support_ticket_reply', 'support_ticket_status_change'])
 
+  // Team page: Owner, and members allowed to see every teammate's clients.
+  const showTeam = canViewTeam(await getWorkspaceContext(user.id))
+  const items = showTeam
+    ? [...navItems.slice(0, 2), { title: 'Team', href: '/team', icon: UsersRound }, ...navItems.slice(2)]
+    : navItems
+
   return (
     <Sidebar collapsible="none" className="border-r border-sidebar-border bg-sidebar">
       <SidebarHeader className="px-4 py-7">
@@ -45,7 +52,7 @@ export async function AppSidebar({ user, displayName, userRole: _userRole }: { u
 
       <SidebarContent className="px-4 pt-6">
         <SidebarMenu className="gap-0.5">
-          {navItems.map((item) => {
+          {items.map((item) => {
             const showSupportBadge = item.title === 'Support' && (supportUnread ?? 0) > 0
             return (
               <SidebarMenuItem key={item.title}>

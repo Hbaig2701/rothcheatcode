@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
+import { getWorkspaceContext } from '@/lib/auth/team-access';
 import { NextResponse } from 'next/server';
 import type { PDFDataProps, ChartImages, SummaryMetrics, PDFBranding } from '@/lib/pdf/types';
 import { runMultiStrategySimulation } from '@/lib/calculations/multi-strategy';
@@ -111,6 +112,15 @@ export async function POST(request: Request, context: RouteContext) {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // Workspace permission: the Owner can turn off report exports per member.
+    const exportCtx = await getWorkspaceContext(user.id);
+    if (!exportCtx.permissions.export_reports) {
+      return NextResponse.json(
+        { error: 'Report exports are turned off for your account. Ask your workspace owner to enable them.' },
+        { status: 403 }
+      );
     }
 
     // Check PDF export limit
