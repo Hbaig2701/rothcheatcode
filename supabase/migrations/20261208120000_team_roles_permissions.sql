@@ -166,3 +166,15 @@ CREATE POLICY "Users can view their own report history" ON report_history
     user_id = (SELECT auth.uid())
     OR public.team_can_access(user_id, 'view')
   );
+
+-- One-time grandfathering: Users who could see their Owner's clients under the
+-- old rule keep working on them. Active non-Admin members of a team whose
+-- Owner has clients get "see" + "edit" team clients (the Owner can switch it
+-- off). Members invited from now on start from the plain User defaults.
+UPDATE team_members tm
+   SET permissions = '{"view_all_clients": true, "edit_all_clients": true}'::jsonb
+ WHERE tm.status = 'active'
+   AND tm.role <> 'admin'
+   AND tm.permissions IS NULL
+   AND tm.member_user_id IS NOT NULL
+   AND EXISTS (SELECT 1 FROM clients c WHERE c.user_id = tm.team_owner_id);
