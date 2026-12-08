@@ -80,21 +80,21 @@ DROP POLICY IF EXISTS "Users can view own clients" ON clients;
 CREATE POLICY "Users can view own clients" ON clients
   FOR SELECT USING (
     user_id = (SELECT auth.uid())
-    OR user_id = ANY ((SELECT public.team_accessible_user_ids('view')))
+    OR user_id = ANY ((SELECT public.team_accessible_user_ids('view'))::uuid[])
   );
 
 DROP POLICY IF EXISTS "Users can update own clients" ON clients;
 CREATE POLICY "Users can update own clients" ON clients
   FOR UPDATE USING (
     user_id = (SELECT auth.uid())
-    OR user_id = ANY ((SELECT public.team_accessible_user_ids('edit')))
+    OR user_id = ANY ((SELECT public.team_accessible_user_ids('edit'))::uuid[])
   );
 
 DROP POLICY IF EXISTS "Users can delete own clients" ON clients;
 CREATE POLICY "Users can delete own clients" ON clients
   FOR DELETE USING (
     user_id = (SELECT auth.uid())
-    OR user_id = ANY ((SELECT public.team_accessible_user_ids('delete')))
+    OR user_id = ANY ((SELECT public.team_accessible_user_ids('delete'))::uuid[])
   );
 
 -- projections
@@ -102,21 +102,21 @@ DROP POLICY IF EXISTS "Users can view own projections" ON projections;
 CREATE POLICY "Users can view own projections" ON projections
   FOR SELECT USING (
     user_id = (SELECT auth.uid())
-    OR user_id = ANY ((SELECT public.team_accessible_user_ids('view')))
+    OR user_id = ANY ((SELECT public.team_accessible_user_ids('view'))::uuid[])
   );
 
 DROP POLICY IF EXISTS "Users can create own projections" ON projections;
 CREATE POLICY "Users can create own projections" ON projections
   FOR INSERT WITH CHECK (
     user_id = (SELECT auth.uid())
-    OR user_id = ANY ((SELECT public.team_accessible_user_ids('view')))
+    OR user_id = ANY ((SELECT public.team_accessible_user_ids('view'))::uuid[])
   );
 
 DROP POLICY IF EXISTS "Users can delete own projections" ON projections;
 CREATE POLICY "Users can delete own projections" ON projections
   FOR DELETE USING (
     user_id = (SELECT auth.uid())
-    OR user_id = ANY ((SELECT public.team_accessible_user_ids('view')))
+    OR user_id = ANY ((SELECT public.team_accessible_user_ids('view'))::uuid[])
   );
 
 -- report_history
@@ -124,5 +124,5 @@ DROP POLICY IF EXISTS "Users can view their own report history" ON report_histor
 CREATE POLICY "Users can view their own report history" ON report_history
   FOR SELECT USING (
     user_id = (SELECT auth.uid())
-    OR user_id = ANY ((SELECT public.team_accessible_user_ids('view')))
+    OR user_id = ANY ((SELECT public.team_accessible_user_ids('view'))::uuid[])
   );
