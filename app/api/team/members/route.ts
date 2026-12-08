@@ -49,6 +49,10 @@ export async function GET() {
     owner: { user_id: teamOwnerId, name: names.get(teamOwnerId) ?? null },
     members: (members ?? []).map((m) => ({
       ...m,
+      // An "active" row whose login was deleted (member_user_id is SET NULL on
+      // auth-user delete) has no access at all but still showed as Active and
+      // used a seat. Surface it so the Owner can remove it.
+      status: m.status === "active" && !m.member_user_id ? "account deleted" : m.status,
       name: m.member_user_id ? names.get(m.member_user_id) ?? null : null,
       customized: !!m.permissions && Object.keys(m.permissions).length > 0,
       permissions: resolvePermissions(m.role, m.permissions),

@@ -296,7 +296,9 @@ export function TeamTab({ plan, isTeamAdmin = false }: TeamTabProps) {
                                 : "bg-secondary text-text-dim"
                             }`}
                           >
-                            {member.status.charAt(0).toUpperCase() + member.status.slice(1)}
+                            {member.status === "account deleted"
+                              ? "Account deleted — remove to free the seat"
+                              : member.status.charAt(0).toUpperCase() + member.status.slice(1)}
                           </span>
                           {member.customized && (
                             <span className="text-xs text-muted-foreground">Custom permissions</span>
