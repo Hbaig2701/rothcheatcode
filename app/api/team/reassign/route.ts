@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getWorkspaceContext, accessibleUserIds } from "@/lib/auth/team-access";
+import { getWorkspaceContext, accessibleUserIds, getAdvisorNames } from "@/lib/auth/team-access";
+import { transferClients } from "@/lib/team/transfer";
 
 /**
  * POST /api/team/reassign — move a client (and all its scenarios) to another
  * advisor in the workspace. Body: { clientId, toUserId }.
  * Needs edit access to the current advisor's clients (Owner, or a member with
- * "Edit team clients"). Report PDFs stay with whoever generated them.
+ * "Edit team clients"). Report PDFs stay with whoever generated them. A
+ * custom product the client uses is copied into the new advisor's library.
  */
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -33,48 +35,33 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   const { data: client } = await admin
     .from("clients")
-    .select("id, name, user_id, custom_product_id")
+    .select("id, name, user_id")
     .eq("id", clientId)
     .in("user_id", editable)
     .maybeSingle();
   if (!client) return NextResponse.json({ error: "Client not found" }, { status: 404 });
   if (client.user_id === toUserId) return NextResponse.json({ success: true, moved: 0 });
 
-  // The new advisor must not already have a client with this exact name, or
-  // the two would merge into one client's scenarios.
-  const { count: clash } = await admin
-    .from("clients")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", toUserId)
-    .eq("name", client.name);
-  if ((clash ?? 0) > 0) {
-    return NextResponse.json(
-      { error: `That advisor already has a client named "${client.name}". Rename one of them first.` },
-      { status: 409 },
-    );
-  }
-
   // All scenarios of this client = same advisor + same name.
   const { data: siblings } = await admin
     .from("clients")
-    .select("id, custom_product_id")
+    .select("id")
     .eq("user_id", client.user_id)
     .eq("name", client.name);
   const ids = (siblings ?? []).map((s) => s.id as string);
 
-  // Custom products belong to an advisor; the new advisor can't load the old
-  // one's product, so the client's numbers would silently change. Block it.
-  if ((siblings ?? []).some((s) => s.custom_product_id)) {
-    return NextResponse.json(
-      { error: "This client uses a custom product from the current advisor's library, so it can't be moved yet. Switch it to a standard product first." },
-      { status: 409 },
-    );
+  const names = await getAdvisorNames([client.user_id as string]);
+  try {
+    const result = await transferClients({
+      fromUserId: client.user_id as string,
+      toUserId,
+      clientIds: ids,
+      fromLabel: names.get(client.user_id as string) ?? "previous advisor",
+      onNameClash: "error",
+    });
+    return NextResponse.json({ success: true, moved: result.moved, productsCopied: result.productsCopied });
+  } catch (e) {
+    const status = (e as { status?: number }).status ?? 500;
+    return NextResponse.json({ error: (e as Error).message }, { status });
   }
-
-  const { error } = await admin.from("clients").update({ user_id: toUserId }).in("id", ids);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  // The projection cache is keyed by the client's advisor.
-  await admin.from("projections").update({ user_id: toUserId }).in("client_id", ids);
-
-  return NextResponse.json({ success: true, moved: ids.length });
 }

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getTeamAdminContext } from "@/lib/usage";
-import { getWorkspaceContext } from "@/lib/auth/team-access";
+import { getWorkspaceContext, getAdvisorNames } from "@/lib/auth/team-access";
+import { transferClients } from "@/lib/team/transfer";
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -14,7 +15,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { memberId } = await request.json();
+  const { memberId, keepClients } = await request.json();
 
   if (!memberId) {
     return NextResponse.json(
@@ -69,6 +70,28 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Optionally keep the member's clients in the workspace by moving them to
+  // the Owner first — otherwise they leave with the member and the Owner
+  // loses sight of them.
+  let moved = 0;
+  let renamed: { from: string; to: string }[] = [];
+  if (keepClients === true && member.member_user_id) {
+    const { data: theirClients } = await admin
+      .from("clients")
+      .select("id")
+      .eq("user_id", member.member_user_id);
+    const names = await getAdvisorNames([member.member_user_id]);
+    const result = await transferClients({
+      fromUserId: member.member_user_id,
+      toUserId: teamOwnerId,
+      clientIds: (theirClients ?? []).map((c) => c.id as string),
+      fromLabel: names.get(member.member_user_id) ?? "former member",
+      onNameClash: "rename",
+    });
+    moved = result.moved;
+    renamed = result.renamed;
+  }
+
   // Update status to removed
   await admin
     .from("team_members")
@@ -83,5 +106,5 @@ export async function POST(request: NextRequest) {
       .eq("id", member.member_user_id);
   }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, moved, renamed });
 }

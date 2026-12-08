@@ -26,6 +26,7 @@ import {
 interface ClientRow extends Client {
   delta?: number | null;
   scenario_count?: number;
+  advisor_name?: string | null;
 }
 
 interface ClientsListViewProps {
@@ -106,6 +107,9 @@ export function ClientsListView({ clients, onDelete }: ClientsListViewProps) {
                   <div className="font-medium text-foreground">{client.name}</div>
                   {client.scenario_name && (
                     <div className="text-xs text-text-dim mt-0.5">{client.scenario_name}</div>
+                  )}
+                  {client.advisor_name && (
+                    <div className="text-xs text-text-muted mt-0.5">Advisor: {client.advisor_name}</div>
                   )}
                 </td>
                 <td className="px-5 py-3.5 text-text-muted whitespace-nowrap">

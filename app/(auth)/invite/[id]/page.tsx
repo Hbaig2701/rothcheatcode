@@ -28,6 +28,10 @@ export default function InvitePage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [alreadyAccepted, setAlreadyAccepted] = useState(false)
+  // Signed in as the invited email (e.g. arrived via the invite email's link,
+  // or an existing user who signed in first): password becomes optional.
+  const [signedInAsInvitee, setSignedInAsInvitee] = useState(false)
+  const [needsLogin, setNeedsLogin] = useState(false)
 
   useEffect(() => {
     fetch(`/api/team/invite/${inviteId}`)
@@ -41,6 +45,15 @@ export default function InvitePage() {
           setError(data.error)
         } else {
           setInvite(data)
+          const supabase = createBrowserClient(
+            process.env.NEXT_PUBLIC_SUPABASE_URL!,
+            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+          )
+          supabase.auth.getUser().then(({ data: u }) => {
+            setSignedInAsInvitee(
+              !!u.user?.email && u.user.email.toLowerCase() === String(data.invite?.email ?? '').toLowerCase()
+            )
+          })
         }
         setLoading(false)
       })
@@ -54,22 +67,24 @@ export default function InvitePage() {
     e.preventDefault()
     setError('')
 
-    if (password !== confirmPassword) {
-      setError('Passwords do not match')
-      return
-    }
-
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters')
-      return
-    }
-    if (!/[0-9]/.test(password)) {
-      setError('Password must contain at least 1 number')
-      return
-    }
-    if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) {
-      setError('Password must contain at least 1 special character')
-      return
+    const choosingPassword = !signedInAsInvitee || password.length > 0 || confirmPassword.length > 0
+    if (choosingPassword) {
+      if (password !== confirmPassword) {
+        setError('Passwords do not match')
+        return
+      }
+      if (password.length < 8) {
+        setError('Password must be at least 8 characters')
+        return
+      }
+      if (!/[0-9]/.test(password)) {
+        setError('Password must contain at least 1 number')
+        return
+      }
+      if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) {
+        setError('Password must contain at least 1 special character')
+        return
+      }
     }
 
     setSubmitting(true)
@@ -91,7 +106,14 @@ export default function InvitePage() {
 
       if (!res.ok) {
         setError(data.error || 'Failed to accept invite')
+        setNeedsLogin(!!data.requiresLogin)
         setSubmitting(false)
+        return
+      }
+
+      // Already signed in as the invitee: no need to sign in again.
+      if (signedInAsInvitee) {
+        router.push('/dashboard')
         return
       }
 
@@ -185,6 +207,11 @@ export default function InvitePage() {
             {error && (
               <p className="text-sm text-red-500 mb-4 text-center">{error}</p>
             )}
+            {needsLogin && (
+              <a href={`/login?next=${encodeURIComponent(`/invite/${inviteId}`)}`} className="block mb-4">
+                <Button type="button" className="w-full">Sign in to join</Button>
+              </a>
+            )}
 
             <form onSubmit={handleAccept} className="space-y-4">
               <div className="space-y-2">
@@ -222,16 +249,19 @@ export default function InvitePage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="password">Create Password</Label>
+                <Label htmlFor="password">{signedInAsInvitee ? 'Set a Password (optional)' : 'Create Password'}</Label>
                 <Input
                   id="password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  required
+                  required={!signedInAsInvitee}
                   minLength={8}
                 />
                 <p className="text-xs text-muted-foreground">
+                  {signedInAsInvitee
+                    ? "You're signed in. Leave blank to keep your current password. "
+                    : ''}
                   Min 8 characters, 1 number, 1 special character
                 </p>
               </div>
@@ -243,7 +273,7 @@ export default function InvitePage() {
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
+                  required={!signedInAsInvitee}
                   minLength={8}
                 />
               </div>
@@ -256,7 +286,7 @@ export default function InvitePage() {
 
             <p className="text-xs text-muted-foreground text-center mt-4">
               Already have an account?{' '}
-              <a href="/login" className="underline">Sign in</a>
+              <a href={`/login?next=${encodeURIComponent(`/invite/${inviteId}`)}`} className="underline">Sign in</a> first, then you&apos;ll come back here to join.
             </p>
           </CardContent>
         </Card>

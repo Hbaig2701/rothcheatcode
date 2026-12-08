@@ -19,7 +19,9 @@ export async function login(formData: FormData) {
       error.message.includes('Invalid login') ? 'Invalid email or password.' :
       error.message.includes('Email not confirmed') ? 'Please confirm your email before signing in.' :
       'Something went wrong. Please try again or use the password reset option.';
-    redirect(`/login?error=${encodeURIComponent(friendly)}`)
+    const next = formData.get('next')
+    const keepNext = typeof next === 'string' && /^\/invite\/[0-9a-f-]{36}$/i.test(next) ? `&next=${encodeURIComponent(next)}` : ''
+    redirect(`/login?error=${encodeURIComponent(friendly)}${keepNext}`)
   }
 
   // Check if account is deactivated
@@ -35,6 +37,9 @@ export async function login(formData: FormData) {
   }
 
   revalidatePath('/', 'layout')
+  // Return to a team-invite link if the user was sent here to sign in first.
+  const next = formData.get('next')
+  if (typeof next === 'string' && /^\/invite\/[0-9a-f-]{36}$/i.test(next)) redirect(next)
   redirect('/dashboard')
 }
 

@@ -103,7 +103,8 @@ ${GENERATED_UI_MAP}
 - **User**: by default sees ONLY the clients and reports they created themselves (not teammates', not the Owner's).
 - Everyone always has full control of their own clients. The Owner can fine-tune each person with the "Permissions" button next to their name: See all team clients, Edit team clients, Delete team clients, Export reports, Invite and remove Users.
 - **Team page** (\`/team\`, Owner + anyone with "See all team clients"): Advisors tab (clients, reports, last report, last active per advisor), Clients tab (filter by advisor/product/name; reassign a client to another advisor), Reports tab (filter by advisor, client, report type, product and date range; download).
-- A client that uses a custom product from one advisor's library can't be reassigned yet; switch it to a standard product first.
+- Reassigning a client that uses a custom product copies that product into the new advisor's library, so the numbers don't change.
+- Removing a member: the Owner is asked whether to keep that person's clients. Yes moves all of them (and their custom products) to the workspace Owner; No means the clients leave with the member.
 
 **Support page** (\`/support\`):
 - Page heading: "Support"

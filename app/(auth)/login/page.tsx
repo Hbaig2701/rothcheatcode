@@ -14,16 +14,17 @@ type FormAction = (formData: FormData) => void
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ message?: string; error?: string }>
+  searchParams: Promise<{ message?: string; error?: string; next?: string }>
 }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
+  const { message, error, next } = await searchParams
+  // Only team-invite links may be returned to (no open redirect).
+  const safeNext = next && /^\/invite\/[0-9a-f-]{36}$/i.test(next) ? next : null
 
   if (user) {
-    redirect('/dashboard')
+    redirect(safeNext ?? '/dashboard')
   }
-
-  const { message, error } = await searchParams
 
   return (
     <div className="flex min-h-screen items-center justify-center">
@@ -45,6 +46,7 @@ export default async function LoginPage({
           )}
 
           <form action={login as FormAction} className="space-y-4">
+            {safeNext && <input type="hidden" name="next" value={safeNext} />}
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input id="email" name="email" type="email" required />

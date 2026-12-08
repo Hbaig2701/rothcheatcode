@@ -1,34 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
   const { inviteId, password, firstName, lastName } = await request.json();
 
-  if (!inviteId || !password) {
-    return NextResponse.json(
-      { error: "Missing required fields" },
-      { status: 400 }
-    );
+  if (!inviteId) {
+    return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
   }
 
-  if (password.length < 8) {
-    return NextResponse.json(
-      { error: "Password must be at least 8 characters" },
-      { status: 400 }
-    );
-  }
-  if (!/[0-9]/.test(password)) {
-    return NextResponse.json(
-      { error: "Password must contain at least 1 number" },
-      { status: 400 }
-    );
-  }
-  if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) {
-    return NextResponse.json(
-      { error: "Password must contain at least 1 special character" },
-      { status: 400 }
-    );
-  }
+  // Who (if anyone) is signed in. An EXISTING account can only join a team
+  // while signed in as itself — this endpoint used to overwrite the password
+  // of whatever account matched the invite email, so anyone holding the link
+  // (the Owner can copy it from Settings → Team) could take over that account.
+  const sessionClient = await createClient();
+  const { data: { user: sessionUser } } = await sessionClient.auth.getUser();
+
+  const passwordProblem = (pw: unknown): string | null => {
+    if (typeof pw !== "string" || !pw) return "Missing required fields";
+    if (pw.length < 8) return "Password must be at least 8 characters";
+    if (!/[0-9]/.test(pw)) return "Password must contain at least 1 number";
+    if (!/[!@#$%^&*(),.?":{}|<>]/.test(pw)) return "Password must contain at least 1 special character";
+    return null;
+  };
 
   const admin = createAdminClient();
 
@@ -59,24 +53,59 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    // Check if user already exists by invite email (direct lookup, not paginated)
-    let existingUser: { id: string; email?: string } | null = null;
-    try {
-      // First check profiles table (faster, no pagination issue)
-      const { data: existingProfile } = await admin
-        .from("profiles")
-        .select("id")
-        .ilike("email", invite.email)
-        .single();
-      if (existingProfile) {
-        existingUser = existingProfile;
-      } else {
-        // Fallback: check auth users by listing with small page
-        const { data: users } = await admin.auth.admin.listUsers({ perPage: 50, page: 1 });
-        existingUser = users?.users?.find((u) => u.email === invite.email) ?? null;
+    // Existing account for the invite email? profiles first, then auth users
+    // (paged until empty — the API can cap perPage).
+    let existingUser: { id: string; last_sign_in_at: string | null } | null = null;
+    const { data: existingProfile } = await admin
+      .from("profiles")
+      .select("id")
+      .ilike("email", invite.email)
+      .maybeSingle();
+    if (existingProfile) {
+      const { data } = await admin.auth.admin.getUserById(existingProfile.id);
+      existingUser = { id: existingProfile.id, last_sign_in_at: data.user?.last_sign_in_at ?? null };
+    } else {
+      for (let page = 1; page < 100 && !existingUser; page++) {
+        const { data } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+        if (!data?.users?.length) break;
+        const hit = data.users.find((u) => u.email?.toLowerCase() === invite.email.toLowerCase());
+        if (hit) existingUser = { id: hit.id, last_sign_in_at: hit.last_sign_in_at ?? null };
       }
-    } catch {
-      // User doesn't exist, that's fine
+    }
+
+    const signedInAsInvitee = !!existingUser && sessionUser?.id === existingUser.id;
+    if (existingUser && existingUser.last_sign_in_at && !signedInAsInvitee) {
+      return NextResponse.json(
+        {
+          error: `${invite.email} already has a Retirement Expert account. Sign in to it first, then open this invite link again to join the team.`,
+          requiresLogin: true,
+        },
+        { status: 409 },
+      );
+    }
+    // Password: required unless the invitee is signed in as themselves (then
+    // optional — e.g. a brand-new member who arrived via the invite email's
+    // magic link chooses one here; an established user just joins).
+    const settingPassword = !signedInAsInvitee || (typeof password === "string" && password.length > 0);
+    if (settingPassword) {
+      const problem = passwordProblem(password);
+      if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+    }
+
+    // Someone who already runs a team with active members can't also join
+    // another (the two workspaces would tangle).
+    if (existingUser) {
+      const { count: ownMembers } = await admin
+        .from("team_members")
+        .select("id", { count: "exact", head: true })
+        .eq("team_owner_id", existingUser.id)
+        .eq("status", "active");
+      if ((ownMembers ?? 0) > 0) {
+        return NextResponse.json(
+          { error: "This account owns a team with active members, so it can't join another team. Remove your team members first." },
+          { status: 409 },
+        );
+      }
     }
 
     let userId: string;
@@ -96,11 +125,14 @@ export async function POST(request: NextRequest) {
           { status: 403 }
         );
       }
-      // Update password for existing user (may have been created by inviteUserByEmail)
-      await admin.auth.admin.updateUserById(userId, {
-        password,
-        email_confirm: true,
-      });
+      // Set only for an account that has never signed in, or by the invitee
+      // themselves while signed in. Never for someone else's account.
+      if (settingPassword) {
+        await admin.auth.admin.updateUserById(userId, {
+          password,
+          email_confirm: true,
+        });
+      }
     } else {
       // Create new user
       const { data: newUser, error: createError } =
@@ -113,6 +145,15 @@ export async function POST(request: NextRequest) {
       if (createError) throw createError;
       userId = newUser.user.id;
     }
+
+    // Leaving any other team: an old "active" row would keep this person's
+    // clients visible to their previous Owner.
+    await admin
+      .from("team_members")
+      .update({ status: "removed" })
+      .eq("member_user_id", userId)
+      .eq("status", "active")
+      .neq("id", inviteId);
 
     // Update invite to accepted
     const { error: updateInviteError } = await admin

@@ -111,6 +111,12 @@ export function ClientCard({ client, delta = 0, onDelete }: ClientCardProps) {
           <p className="text-sm text-text-dim">
             {formatFilingStatus(client.filing_status)} · Age {client.age} · {client.state}
           </p>
+          {/* Team workspaces: whose client this is (set by /api/clients). */}
+          {(client as Client & { advisor_name?: string | null }).advisor_name && (
+            <p className="text-xs text-text-muted mt-1">
+              Advisor: {(client as Client & { advisor_name?: string | null }).advisor_name}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           {onDelete && (

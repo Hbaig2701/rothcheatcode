@@ -117,8 +117,29 @@ export function TeamTab({ plan, isTeamAdmin = false }: TeamTabProps) {
 
   const handleRemove = async (member: TeamMember) => {
     const label = member.name || member.email;
-    if (!window.confirm(`Remove ${label} from your team? Their clients stay in their own account and you'll no longer see them. Reassign any clients you need to keep first (Team page).`)) return;
-    if (await post("/api/team/remove", { memberId: member.id })) fetchMembers();
+    if (!window.confirm(`Remove ${label} from your team?`)) return;
+    let keepClients = false;
+    if (member.status === "active") {
+      keepClients = window.confirm(
+        `Keep ${label}'s clients in your workspace?\n\nOK: move all of their clients (and any custom products they use) to the workspace owner.\nCancel: their clients leave with them and you'll no longer see them.`,
+      );
+    }
+    setSuccess("");
+    const res = await fetch("/api/team/remove", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: member.id, keepClients }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(json.error ?? "Couldn't remove member");
+      return;
+    }
+    if (keepClients) {
+      const renamedNote = json.renamed?.length ? ` ${json.renamed.length} renamed to avoid duplicates.` : "";
+      setSuccess(`Removed ${label}. Moved ${json.moved ?? 0} client records to the owner.${renamedNote}`);
+    }
+    fetchMembers();
   };
 
   const handleRoleChange = async (memberId: string, role: string) => {
