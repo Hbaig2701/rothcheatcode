@@ -821,7 +821,7 @@
   <div class="page">
     {{{pageHeader "Baseline - Income During RMD Phase"}}}
     <h1 class="section-title">Baseline Income During RMD Phase</h1>
-    <p style="font-size: 9pt; color: #666; margin-bottom: 12px;">"Net (After-Tax)" is the total spendable income hitting your bank account each year — Social Security, RMDs, and other income, minus all federal/state taxes and Medicare IRMAA.</p>
+    <p style="font-size: 9pt; color: #666; margin-bottom: 12px;">"Net (After-Tax)" is the total spendable income hitting your bank account each year — Social Security, RMDs, and other income, minus all federal/state taxes and Medicare IRMAA.{{#if hasPreferentialIncome}} "Exempt / Cap. Gains" includes capital gains and qualified dividends, which are taxed separately at the {{ltcgRate}}% long-term capital gains rate rather than in AGI or Income (Taxable).{{/if}}</p>
     <table class="data-table">
       <tr>
         <th>Year</th>
@@ -829,7 +829,7 @@
         <th>SS (Gross)</th>
         <th>Taxable SS</th>
         <th>Taxable (Non-SSI)</th>
-        <th>Exempt (Non-SSI)</th>
+        <th>{{#if hasPreferentialIncome}}Exempt / Cap. Gains{{else}}Exempt (Non-SSI){{/if}}</th>
         <th>Dist. (IRA)</th>
         <th>AGI</th>
         <th>Deduc.</th>
@@ -933,7 +933,7 @@
   <div class="page">
     {{{pageHeader "Strategy - Income During Conversion Phase"}}}
     <h1 class="section-title">Strategy Income During Conversion Phase</h1>
-    <p style="font-size: 9pt; color: #666; margin-bottom: 12px;">"Net (After-Tax)" is the total spendable income hitting your bank account each year — Social Security and other income, minus all federal/state taxes and Medicare IRMAA. Roth conversions are excluded because converted dollars stay inside the Roth (not spendable that year).</p>
+    <p style="font-size: 9pt; color: #666; margin-bottom: 12px;">"Net (After-Tax)" is the total spendable income hitting your bank account each year — Social Security and other income, minus all federal/state taxes and Medicare IRMAA. Roth conversions are excluded because converted dollars stay inside the Roth (not spendable that year).{{#if hasPreferentialIncome}} "Exempt / Cap. Gains" includes capital gains and qualified dividends, which are taxed separately at the {{ltcgRate}}% long-term capital gains rate rather than in AGI or Income (Taxable).{{/if}}</p>
     <table class="data-table">
       <tr>
         <th>Year</th>
@@ -941,7 +941,7 @@
         <th>SS (Gross)</th>
         <th>Taxable SS</th>
         <th>Taxable (Non-SSI)</th>
-        <th>Exempt (Non-SSI)</th>
+        <th>{{#if hasPreferentialIncome}}Exempt / Cap. Gains{{else}}Exempt (Non-SSI){{/if}}</th>
         <th>Dist. (IRA)</th>
         <th>AGI</th>
         <th>Deduc.</th>

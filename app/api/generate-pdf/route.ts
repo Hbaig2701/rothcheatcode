@@ -470,7 +470,12 @@ function processYearlyData(years: any[], client: any, scenario: 'baseline' | 'fo
     // picture (including any Social Security that becomes taxable via the
     // "tax torpedo"). Fall back to a local recompute only for legacy rows
     // generated before the engine exposed these fields.
-    const taxExemptNonSSI = getTaxExemptIncomeForYear(client, year.year, client.tax_exempt_non_ssi ?? 0);
+    // + capital gains / qualified dividends rows: the engine keeps them out of
+    // AGI (taxed separately at the flat LTCG rate) and carries them in its own
+    // taxExemptNonSSI for MAGI. Without this they showed in no income column
+    // and were missing from Net (After-Tax) while their tax was subtracted.
+    const taxExemptNonSSI = getTaxExemptIncomeForYear(client, year.year, client.tax_exempt_non_ssi ?? 0)
+      + (year.preferentialIncome ?? 0);
     const agi = year.agi ?? (year.otherIncome + distIra + (year.taxableSS ?? 0));
     // The displayed deduction must include the OBBA senior bonus deduction so
     // the table reconciles (AGI − Deduction = Taxable Income). year.taxableIncome
@@ -2039,6 +2044,12 @@ export async function POST(request: NextRequest) {
     // + disclaimer prose in pdf-template.html via {{#unless isNoAnnuity}}.
     // (Mark Nichols request 2026-07.)
     (templateData as unknown as Record<string, unknown>).isNoAnnuity = isNoAnnuityProduct(blueprintType);
+    // Capital gains / qualified dividends ride in the "Exempt" income column
+    // (they're outside AGI) — relabel it and footnote the LTCG treatment.
+    (templateData as unknown as Record<string, unknown>).hasPreferentialIncome =
+      ((reportData.client.non_ssi_income ?? []) as Array<{ type?: string; gross_taxable?: number } | null>)
+        .some((r) => (r?.type === 'capital_gains' || r?.type === 'qualified_dividends') && (r?.gross_taxable ?? 0) > 0);
+    (templateData as unknown as Record<string, unknown>).ltcgRate = reportData.client.ltcg_rate ?? 15;
 
     // SECURE 2.0 RMD start age for this client (73 born ≤1959, 75 born 1960+) —
     // the template must not hardcode 73 (Lori Avant ticket).

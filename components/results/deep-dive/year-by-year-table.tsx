@@ -16,6 +16,7 @@ const INCOME_TYPE_TO_COLUMN: Record<string, string> = {
   rental: "incomeRental",
   dividends: "incomeDividends",
   capital_gains: "incomeCapitalGains",
+  qualified_dividends: "incomeQualifiedDividends",
   wages: "incomeWages",
   annuity: "incomeAnnuity",
   other: "incomeOther",
