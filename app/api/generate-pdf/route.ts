@@ -515,8 +515,17 @@ function processYearlyData(years: any[], client: any, scenario: 'baseline' | 'fo
     // Conversions are NOT cash to the client — they move IRA → Roth and
     // stay inside retirement accounts. Don't add them, don't subtract.
     const payTaxFromIraStrategy = scenario === 'formula' && client.tax_payment_source === 'from_ira';
+    // "From IRA" only covers what the engine actually pulled from the IRA
+    // (conversion tax, + the early-withdrawal penalty it debits there). Tax on
+    // outside income (pension, wages, capital gains / qualified dividends), on
+    // Social Security, and in years after the IRA is empty is still paid out
+    // of pocket — assuming "IRMAA only" overstated strategy Net (After-Tax)
+    // for every from-IRA client with outside income. Rows predating
+    // taxesPaidFromIRA keep the old assumption.
     const taxesOutOfPocket = payTaxFromIraStrategy
-      ? (year.irmaaSurcharge ?? 0)
+      ? (year.taxesPaidFromIRA != null
+          ? Math.max(year.irmaaSurcharge ?? 0, year.totalTax - year.taxesPaidFromIRA - (year.earlyWithdrawalPenalty ?? 0))
+          : (year.irmaaSurcharge ?? 0))
       : year.totalTax;
     // Cash the client actually receives from the IRA = the effective
     // distribution (RMD OR voluntary pull, whichever is larger), NOT just the
