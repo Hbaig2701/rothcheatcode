@@ -1,9 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { Star, Video, Sun, PenTool, FileText, Users, Copy, DollarSign, FileCheck, Printer, Shield, Table2, ArrowUpDown, MoveHorizontal, UserCog, Columns, Tags, HandCoins, Heart, Sparkles, GitCompare, SlidersHorizontal, MessageCircle, GraduationCap, Scale, BookOpen, Calculator, Wrench, TrendingUp, PiggyBank, Split, CalendarClock, LineChart, Building2, ShieldCheck, Maximize2, CalendarDays, Mic } from 'lucide-react'
+import { Star, Video, Sun, PenTool, FileText, Users, Copy, DollarSign, FileCheck, Printer, Shield, Table2, ArrowUpDown, MoveHorizontal, UserCog, Columns, Tags, HandCoins, Heart, Sparkles, GitCompare, SlidersHorizontal, MessageCircle, GraduationCap, Scale, BookOpen, Calculator, Wrench, TrendingUp, PiggyBank, Split, CalendarClock, LineChart, Building2, ShieldCheck, Maximize2, CalendarDays, Mic, UsersRound } from 'lucide-react'
 
 const updates = [
+  {
+    id: '59',
+    date: 'December 8, 2026',
+    title: 'Team Roles, Permissions and a New Team Page',
+    description: "Running an agency or a team of advisors? Every member of your workspace can now be an Owner, Admin or User, and you decide what each person can do. Go to Settings \u2192 Team, open Permissions for a teammate, and switch on or off: See all team clients, Edit team clients, Delete team clients, Export reports, and Invite and remove Users.\n\nOwners and anyone allowed to see all team clients also get a Team page in the left menu. It shows each advisor's client and report counts and recent activity, lists every client with filters for advisor and product, and lets you reassign a client to another advisor. A Reports view lets you filter by advisor, client, report type, product and date range.\n\nIt gives you oversight of the whole book of business in one place, while keeping each advisor's clients private when you want them to be.",
+    category: 'New Feature',
+    icon: UsersRound,
+  },
   {
     id: '58',
     date: 'November 20, 2026',
